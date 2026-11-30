@@ -270,7 +270,8 @@
   #photoBig img{max-width:96vw; max-height:92vh; object-fit:contain;}
   /* 開いたままの古い画面のお知らせ */
   #verBar{position:fixed; top:0; left:0; right:0; z-index:60; background:#b3261e; color:#fff; text-align:center;
-          padding:8px 12px; font-size:14px;}
+          padding:8px 12px; font-size:14px; display:flex; align-items:center; justify-content:center; gap:12px; flex-wrap:wrap;}
+  #verBar button{background:#fff; color:#b3261e; font-weight:600; min-height:36px;}
   #verBar[hidden]{display:none;}
 </style>
 </head>
@@ -397,7 +398,7 @@
 
 <div id="toast"></div>
 <div id="photoBig" hidden><img alt="写真"></div>
-<div id="verBar" hidden>アプリが新しくなっています。保存してから、画面を読み込み直してください</div>
+<div id="verBar" hidden><span>アプリが新しくなっています</span><button id="verGo" type="button">新しくする</button></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
@@ -1733,11 +1734,47 @@ function labelPng(text){
   return new Promise(function(r){ c.toBlob(r, "image/png"); }).then(function(b){ return b.arrayBuffer(); });
 }
 
-/* 開いたままの古い画面なら知らせる(配布した新しい版の直しが効いていない) */
-var CLIENT_VER="<?= APP_VERSION ?>";
-function checkVer(res){
-  if(res && res.ver && /^\d/.test(CLIENT_VER) && res.ver!==CLIENT_VER) $("#verBar").hidden=false;
+/* ---------- 開いたままの古い画面 ----------
+   iPad で開きっぱなしにしていると、新しい版を配布しても古い画面のまま動き続け、直しが効かない。
+   画面に戻ってきたとき・10分ごと・指図書を開くときにサーバーの版を聞き、違っていれば
+   何も開いていなくて保存していない書き込みも無ければ、そのまま新しくする(できない端末では赤い帯の「新しくする」)。
+   開いている最中は勝手に変えず、赤い帯を出す。書き込み中に押しても、書き込みは端末に控えてある(下書き)。 */
+var CLIENT_VER="<?= APP_VERSION ?>", verUrl="", verStale=false;
+function checkVer(res, auto){
+  if(!(res && res.ver && /^\d/.test(CLIENT_VER) && res.ver!==CLIENT_VER)) return;
+  verStale=true;
+  if(res.url) verUrl=res.url;
+  $("#verBar").hidden=false;
+  if(!verUrl) pollVer();
+  else if(auto && !curFile && !dirty) goNew();     // 指図書を開く途中(loadPdf の返事)では勝手に変えない
 }
+var verAsking=false;
+function pollVer(){
+  if(verAsking || !/^\d/.test(CLIENT_VER)) return;
+  verAsking=true;
+  google.script.run
+    .withSuccessHandler(function(r){ verAsking=false; if(r && r.url) verUrl=r.url; checkVer(r, true); })
+    .withFailureHandler(function(){ verAsking=false; })
+    .appInfo();
+}
+function navigateTop(u){
+  try{ window.top.location.href=u; }
+  catch(e){ try{ window.open(u, "_top"); }catch(e2){ console.warn("新しくできません", e2); } }
+}
+function goNew(){
+  if(!verUrl){ toast("画面を読み込み直してください"); return; }
+  navigateTop(verUrl);
+}
+$("#verGo").onclick=function(){
+  if(dirty){
+    ask("保存していない書き込みがあります。\n書き込みはこの端末に控えてあり、新しくしたあと同じ指図書を開くと戻せます。\n新しくしますか?",
+        goNew, { yes:"新しくする" });
+    return;
+  }
+  goNew();
+};
+document.addEventListener("visibilitychange", function(){ if(document.visibilityState==="visible") pollVer(); });
+setInterval(function(){ if(document.visibilityState!=="hidden") pollVer(); }, 10*60*1000);
 
 function mountPdf(res, note){
   checkVer(res);

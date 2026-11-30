@@ -32,7 +32,7 @@ var PROP_FOLDER = 'ROOT_FOLDER_ID';
 
 // アプリの版。配布(clasp push / update-deployment)のたびに変える。
 // 開いたままの古い画面が、新しい版のサーバーと話しているのに気づけるようにする(loadPdf が返し、アプリが比べる)
-var APP_VERSION = '2026-11-30a';
+var APP_VERSION = '2026-11-30b';
 
 var FOLDER_MIME = 'application/vnd.google-apps.folder';
 var PDF_MIME    = 'application/pdf';
@@ -104,6 +104,13 @@ function saveDiagLog(text) {
   var name = 'pen-log_' + Utilities.formatDate(new Date(), tz, 'yyyyMMdd_HHmmss') + '.txt';
   folder.createFile(name, String(text || '').slice(0, 2 * 1024 * 1024), 'text/plain');
   return name;
+}
+
+/** アプリの版と、新しくするときに開き直す URL(開いたままの古い画面が、配布した新しい版に気づくため) */
+function appInfo() {
+  var url = '';
+  try { url = ScriptApp.getService().getUrl() || ''; } catch (e) { /* 取れなければ赤い帯だけ出す */ }
+  return { ver: APP_VERSION, url: url };
 }
 
 function include(name) {
