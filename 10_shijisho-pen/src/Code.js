@@ -30,6 +30,10 @@ var DONE_FOLDER_ID = '1fbx7-m2RHcFSA66I7b0nk8UmjBJ8BlPE';
 // 以前の TARGET_FOLDER_ID に残っていた値は参照されなくなる。
 var PROP_FOLDER = 'ROOT_FOLDER_ID';
 
+// アプリの版。配布(clasp push / update-deployment)のたびに変える。
+// 開いたままの古い画面が、新しい版のサーバーと話しているのに気づけるようにする(loadPdf が返し、アプリが比べる)
+var APP_VERSION = '2026-11-30a';
+
 var FOLDER_MIME = 'application/vnd.google-apps.folder';
 var PDF_MIME    = 'application/pdf';
 
@@ -549,7 +553,8 @@ function loadPdf(fileId) {
       pages: shelf.pages,
       photos: shelf.photos,       // 途中保存のときに撮ってあった現品の写真(JPEG base64)
       work: work,
-      savedAt: meta.modifiedTime  // アプリの下書き(端末に控えた未保存の書き込み)がこれより古ければ使わない
+      savedAt: meta.modifiedTime, // アプリの下書き(端末に控えた未保存の書き込み)がこれより古ければ使わない
+      ver: APP_VERSION
     };
   }
 
@@ -558,7 +563,8 @@ function loadPdf(fileId) {
     name: meta.name,
     data: Utilities.base64Encode(DriveApp.getFileById(fileId).getBlob().getBytes()),
     work: work,
-    savedAt: meta.modifiedTime
+    savedAt: meta.modifiedTime,
+    ver: APP_VERSION
   };
 }
 

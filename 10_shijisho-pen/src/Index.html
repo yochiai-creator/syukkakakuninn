@@ -256,6 +256,22 @@
     z-index:50; max-width:80vw; text-align:center;
   }
   #toast.show{opacity:1;}
+  /* 撮った写真の一覧(写真ボタン) */
+  #askThumbs{margin:-6px 0 16px; display:grid; grid-template-columns:repeat(auto-fill, minmax(120px, 1fr)); gap:8px;
+             overflow:auto; flex:0 1 auto; min-height:120px;}
+  #askThumbs[hidden]{display:none;}
+  #askThumbs .thumb{position:relative; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:#fff;}
+  #askThumbs img{display:block; width:100%; aspect-ratio:3/4; object-fit:cover; cursor:zoom-in;}
+  #askThumbs small{display:block; padding:3px 6px; font-size:12px; color:#5c5f66;}
+  #askThumbs .del{position:absolute; top:4px; right:4px; min-width:0; width:32px; height:32px; padding:0;
+                  border-radius:50%; background:rgba(255,255,255,.92); font-size:16px; line-height:1;}
+  #photoBig{position:fixed; inset:0; z-index:45; background:rgba(0,0,0,.85); display:flex; align-items:center; justify-content:center;}
+  #photoBig[hidden]{display:none;}
+  #photoBig img{max-width:96vw; max-height:92vh; object-fit:contain;}
+  /* 開いたままの古い画面のお知らせ */
+  #verBar{position:fixed; top:0; left:0; right:0; z-index:60; background:#b3261e; color:#fff; text-align:center;
+          padding:8px 12px; font-size:14px;}
+  #verBar[hidden]{display:none;}
 </style>
 </head>
 <body>
@@ -357,6 +373,7 @@
   <div class="askBox">
     <p id="askMsg"></p>
     <div id="askPick" hidden></div>
+    <div id="askThumbs" hidden></div>
     <div class="askRow">
       <button id="askNo">やめる</button>
       <button id="askExtra" hidden></button>
@@ -379,6 +396,8 @@
 </div>
 
 <div id="toast"></div>
+<div id="photoBig" hidden><img alt="写真"></div>
+<div id="verBar" hidden>アプリが新しくなっています。保存してから、画面を読み込み直してください</div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
@@ -529,10 +548,11 @@ function ask(msg, onYes, opts){
   }
 
   $("#askPick").hidden = !opts.pick;
+  $("#askThumbs").hidden = !opts.thumbs;
   $("#ask").hidden = false;
   askFn = onYes;
 }
-function closeAsk(){ $("#ask").hidden = true; askFn=null; askExtraFn=null; }
+function closeAsk(){ $("#ask").hidden = true; askFn=null; askExtraFn=null; dropThumbs(); }
 $("#askYes").onclick   = function(){ var f=askFn;      closeAsk(); if(f) f(); };
 $("#askExtra").onclick = function(){ var f=askExtraFn; closeAsk(); if(f) f(); };
 $("#askNo").onclick    = function(){ closeAsk(); };
@@ -1333,6 +1353,7 @@ function loadOne(id){
 
 /* loadPdf の返事から、書き込む前のPDFと書き込みを取り出す */
 function prepMember(res, f){
+  checkVer(res);
   var p=parseSortName(f.name);
   if(res.work) workInput[res.id]=res.work;
   shelfPhotos(res);
@@ -1712,7 +1733,14 @@ function labelPng(text){
   return new Promise(function(r){ c.toBlob(r, "image/png"); }).then(function(b){ return b.arrayBuffer(); });
 }
 
+/* 開いたままの古い画面なら知らせる(配布した新しい版の直しが効いていない) */
+var CLIENT_VER="<?= APP_VERSION ?>";
+function checkVer(res){
+  if(res && res.ver && /^\d/.test(CLIENT_VER) && res.ver!==CLIENT_VER) $("#verBar").hidden=false;
+}
+
 function mountPdf(res, note){
+  checkVer(res);
   curFile={id:res.id, name:res.name, savedAt:res.savedAt};
   workInput={};                                  // 別のファイルで入れた(保存していない)作業量は持ち越さない
   if(res.work) workInput[res.id]=res.work;      // 上書き保存のときに入れた作業量
@@ -2547,12 +2575,49 @@ function clearPhotos(){ photos=[]; photoPages=[]; updatePhotoBtn(); }
 
 $("#photo").onclick = function(){
   if(!photos.length){ $("#photoInput").click(); return; }
-  ask("現品の写真が "+photos.length+" 枚あります。" + (grp ? "\n" + photoSplit() : ""),
-      function(){ $("#photoInput").click(); },
-      { yes:"追加する", extra:{ label:"全部消す", fn:function(){
+  showPhotos();
+};
+
+/* 撮った写真を並べて見せる。1枚ずつ消せる。押すと大きく出す */
+var thumbUrls=[];
+function dropThumbs(){
+  thumbUrls.forEach(function(u){ URL.revokeObjectURL(u); }); thumbUrls=[];
+  var b=$("#askThumbs"); if(b) b.textContent="";
+}
+function photoMsg(){
+  return "現品の写真が "+photos.length+" 枚あります。" + (grp ? "\n" + photoSplit() : "") +
+    (photosDirty ? "\n(まだ保存していません。上書きで途中保存、チェック完了で指図書の末尾に入ります)"
+                 : "\n(途中保存してあります。チェック完了で指図書の末尾に入ります)");
+}
+function showPhotos(){
+  ask(photoMsg(), function(){ $("#photoInput").click(); },
+      { yes:"追加する", thumbs:true, extra:{ label:"全部消す", fn:function(){
           clearPhotos(); photosDirty=true; setDirty(true); toast("写真を消しました");
       }}});
-};
+  buildThumbs();
+}
+function buildThumbs(){
+  dropThumbs();
+  var box=$("#askThumbs");
+  photos.forEach(function(b, k){
+    var u=URL.createObjectURL(new Blob([b], {type:"image/jpeg"})); thumbUrls.push(u);
+    var d=document.createElement("div"); d.className="thumb";
+    var img=document.createElement("img"); img.src=u; img.alt="写真"+(k+1);
+    img.onclick=function(){ var big=$("#photoBig"); big.querySelector("img").src=u; big.hidden=false; };
+    var cap=document.createElement("small");
+    cap.textContent = grp ? partLabel(grpMemberAt(photoPages[k]||1)) : (k+1)+"枚目";
+    var del=document.createElement("button"); del.type="button"; del.className="del"; del.textContent="×";
+    del.setAttribute("aria-label", "この写真を消す");
+    del.onclick=function(){
+      photos.splice(k, 1); photoPages.splice(k, 1);
+      photosDirty=true; setDirty(true); updatePhotoBtn();
+      if(!photos.length){ closeAsk(); toast("写真を消しました"); return; }
+      $("#askMsg").textContent=photoMsg(); buildThumbs();
+    };
+    d.appendChild(img); d.appendChild(cap); d.appendChild(del); box.appendChild(d);
+  });
+}
+$("#photoBig").onclick=function(){ this.hidden=true; };
 
 $("#photoInput").addEventListener("change", function(e){
   var files=Array.prototype.slice.call(e.target.files||[]);
