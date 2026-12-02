@@ -45,8 +45,10 @@ var SORT_TIME_BUDGET_MS = 5 * 60 * 1000;
 // 限る。持っていなければ何も読めずスキップになる。
 var SORT_OCR_LANGUAGE = 'ja';
 
-// 出荷日が当日以前のものは対象にしない。
+// 出荷日が前日以前のものは対象にしない。
 // 済んだ出荷の指図書は今さらチェックしないため。
+// 当日出荷のものは対象にする。前は当日も外していたので、最後の振り分け(15時)より後に届いた
+// 翌日出荷の指図書が、翌朝には「当日」になってアプリに入らなかった(26-30793 龍ケ崎 12/1 17時着・12/2出荷)。
 // 過去の月をまとめて取り込みたいときだけ false にする。
 var SORT_SKIP_PAST = true;
 
@@ -647,9 +649,9 @@ function sortOne_(file, sizeFolders, doneNames, result) {
   var date = m[1];                 // 26.09.25
   var orderNo = m[2] + (m[3] || ''); // 26-60749-0(1)
 
-  // 出荷日が当日以前なら何もしない。日付はファイル名から取れるので
+  // 出荷日が前日以前なら何もしない(当日出荷はコピーする)。日付はファイル名から取れるので
   // OCR を通す前に判定でき、そのぶん変換も走らない。
-  if (SORT_SKIP_PAST && shipDateNum_(date) <= sortTodayNum_) {
+  if (SORT_SKIP_PAST && shipDateNum_(date) < sortTodayNum_) {
     result.対象外++;
     return 'past';
   }
@@ -1104,10 +1106,10 @@ function nameScore_(name, dest) {
   return Math.max(bi, 0.8 * hit1 / a.length);
 }
 
-/** ファイル名の日付を見て、出荷日が当日以前かどうか。読めなければ対象扱い。 */
+/** ファイル名の日付を見て、出荷日が前日以前かどうか(当日出荷は対象)。読めなければ対象扱い。 */
 function isPastFile_(name) {
   var m = name.match(/_(\d{2}\.\d{2}\.\d{2})_/);
-  return m ? shipDateNum_(m[1]) <= sortTodayNum_ : false;
+  return m ? shipDateNum_(m[1]) < sortTodayNum_ : false;
 }
 
 /** '26.09.25' を 20260925 にする。比較しやすい形にするだけ。 */
