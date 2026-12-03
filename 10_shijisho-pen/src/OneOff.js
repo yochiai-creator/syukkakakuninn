@@ -1,0 +1,76 @@
+/**
+ * 一回限りの後始末。Apps Script のエディタから実行する。
+ *
+ * 12/1 20時の FAX に 26-70435-0(4)(5) が2回入っていた。1回目は表紙と別紙だけ、2回目は対比表まで
+ * そろったもの。指図書の自動仕分けは先に来た方(対比表なし)を保存し、そろった方を
+ * 「要確認_指図書_同じ名前_」に回したので、アプリの(4)(5)には対比表が無かった。
+ * (4)(5)はもう途中保存で書き込み・写真が入っているので、それを残したまま、
+ * コピーの中身を要確認のそろった方に入れ替え、書き込みのページ番号を合わせる。
+ *   前: 1 表紙 / 2 別紙
+ *   後: 1 表紙 / 2..n-1 対比表 / n 別紙   (表紙の書き込みは1ページ目、別紙の書き込みは最後へ)
+ * 先に fix70435DryRun で下見してから fix70435 を実行する。実行する前に、iPad で(4)(5)を閉じておくこと
+ * (開いたまま上書きすると、古い2ページの形で保存し直してしまう)。
+ */
+var FIX_70435 = [
+  { copy: '1WvgaUe8sWVGbwCqP01PwzbkBFOZuX-7G', full: '1xQPmAmCIkVgmCD5dJROmTWFL1CAinE5q',
+    name: '26.12.08_26-70435-0(4)_東愛知ガス供給ネット.pdf', oldPages: 2, newPages: 3 },
+  { copy: '1bFGMA2Eoao41erAClWC42uMXBUi_Wr6V', full: '1tPJSz5TTo_E42ewpRFgJhvzRgwXMOflw',
+    name: '26.12.08_26-70435-0(5)_東愛知ガス供給ネット.pdf', oldPages: 2, newPages: 4,
+    info: { '数量': '99', '容器No': 'HEP87701~HEP87799' } }
+];
+function fix70435DryRun() { fixInsertPages_(FIX_70435, true); }
+function fix70435() { fixInsertPages_(FIX_70435, false); }
+
+function fixInsertPages_(list, dry) {
+  var head = dry ? '[下見] ' : '';
+  list.forEach(function (x) {
+    var meta = Drive.Files.get(x.copy, { supportsAllDrives: true,
+      fields: 'id,name,md5Checksum,properties,description,trashed' });
+    if (meta.trashed) { Logger.log(head + x.name + ' → ゴミ箱にある(チェック完了済み?)。見送り'); return; }
+    if (meta.name !== x.name) { Logger.log(head + x.name + ' → 今の名前が「' + meta.name + '」。見送り'); return; }
+
+    var fullBlob = DriveApp.getFileById(x.full).getBlob().setName(meta.name);
+    var bytes = fullBlob.getBytes();
+    var md5 = md5Hex_(bytes);
+    if (md5 === meta.md5Checksum) { Logger.log(head + x.name + ' → もう入れ替え済み'); return; }
+
+    var shelf = isSaved_(meta) ? readShelf_(meta) : null;
+    var newMarks = null, photos = [];
+    if (shelf) {
+      if (shelf.pages !== x.oldPages) {
+        Logger.log(head + x.name + ' → 書き込みのページ数が ' + shelf.pages + '(想定 ' + x.oldPages + ')。見送り');
+        return;
+      }
+      newMarks = {};
+      Object.keys(shelf.marks || {}).forEach(function (k) {
+        var n = Number(k);
+        var to = n === 1 ? 1 : n + (x.newPages - x.oldPages);   // 別紙(2ページ目)は最後へ
+        newMarks[String(to)] = shelf.marks[k];
+      });
+      photos = shelf.photos || [];
+    }
+    var counts = Object.keys(newMarks || {}).map(function (k) { return k + 'p:' + newMarks[k].length; }).join(' ');
+    Logger.log(head + x.name + ' ← ' + x.newPages + 'ページの版に入れ替え。書き込み ' +
+               (newMarks ? counts || 'なし' : '(途中保存なし)') + ' / 写真 ' + photos.length + '枚');
+    if (dry) return;
+
+    var upMeta = {};
+    if (x.info) {
+      var inf = readInfo_(meta.description);
+      Object.keys(x.info).forEach(function (k) { inf[k] = x.info[k]; });
+      upMeta.description = writeInfo_(inf);
+    }
+    if (shelf) {
+      var got = shelfFiles_(x.copy, meta);
+      // 書き込む前のPDFと書き込みの一覧を先に置く(指紋は手元で計算した新しい中身のもの)
+      Drive.Files.update({}, got.base.id, fullBlob, { supportsAllDrives: true });
+      putShelfMarks_(x.copy, JSON.stringify({ pages: x.newPages, marks: newMarks }), md5, got.marks, photos);
+    }
+    var updated = Drive.Files.update(upMeta, x.copy, fullBlob, { supportsAllDrives: true, fields: 'id,md5Checksum' });
+    if (shelf && updated.md5Checksum && updated.md5Checksum !== md5) {
+      putShelfMarks_(x.copy, JSON.stringify({ pages: x.newPages, marks: newMarks }), updated.md5Checksum,
+                     shelfFiles_(x.copy, meta).marks, photos);
+    }
+    Logger.log('  入れ替えた');
+  });
+}
