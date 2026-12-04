@@ -513,6 +513,8 @@ function collectFolderIds_(root) {
 /* ---------------- 読み込み ---------------- */
 
 function loadPdf(fileId) {
+  // 一回限りの後始末が決まっているファイルなら、開く前に済ませる(OneOff.js。エディタで実行しなくても直る)
+  try { fixOnLoad_(fileId); } catch (eFix) { console.warn('後始末に失敗: ' + fileId + ' ' + eFix.message); }
   // 名前・種類・目印・指紋を1回で取る
   var meta = Drive.Files.get(fileId, {
     supportsAllDrives: true, fields: 'id,name,mimeType,properties,md5Checksum,description,trashed,modifiedTime'

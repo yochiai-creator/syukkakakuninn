@@ -10,6 +10,7 @@
  *   後: 1 表紙 / 2..n-1 対比表 / n 別紙   (表紙の書き込みは1ページ目、別紙の書き込みは最後へ)
  * 先に fix70435DryRun で下見してから fix70435 を実行する。実行する前に、iPad で(4)(5)を閉じておくこと
  * (開いたまま上書きすると、古い2ページの形で保存し直してしまう)。
+ * エディタで実行しなくても、アプリで(4)(5)を開いたときに loadPdf → fixOnLoad_ が一度だけ済ませる。
  */
 var FIX_70435 = [
   { copy: '1WvgaUe8sWVGbwCqP01PwzbkBFOZuX-7G', full: '1xQPmAmCIkVgmCD5dJROmTWFL1CAinE5q',
@@ -18,6 +19,26 @@ var FIX_70435 = [
     name: '26.12.08_26-70435-0(5)_東愛知ガス供給ネット.pdf', oldPages: 2, newPages: 4,
     info: { '数量': '99', '容器No': 'HEP87701~HEP87799' } }
 ];
+/** アプリで開いたとき(loadPdf)に、そのファイルの後始末がまだなら済ませる。済んだら覚えて、次からは何もしない */
+function fixOnLoad_(fileId) {
+  var x = FIX_70435.filter(function (e) { return e.copy === fileId; })[0];
+  if (!x) return;
+  var props = PropertiesService.getScriptProperties(), key = 'FIX_DONE_' + fileId;
+  if (props.getProperty(key)) return;
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    if (props.getProperty(key)) return;
+    fixInsertPages_([x], false);
+    // 入れ替えが済んだ(中身がそろった版と同じ)か、もうチェック完了してゴミ箱にあるときだけ覚える。見送りなら次に開いたときまた試す
+    var meta = Drive.Files.get(fileId, { supportsAllDrives: true, fields: 'md5Checksum,trashed' });
+    if (meta.trashed || meta.md5Checksum === md5Hex_(DriveApp.getFileById(x.full).getBlob().getBytes())) {
+      props.setProperty(key, new Date().toISOString());
+    }
+  } finally {
+    lock.releaseLock();
+  }
+}
 function fix70435DryRun() { fixInsertPages_(FIX_70435, true); }
 function fix70435() { fixInsertPages_(FIX_70435, false); }
 
