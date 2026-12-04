@@ -32,7 +32,7 @@ var PROP_FOLDER = 'ROOT_FOLDER_ID';
 
 // アプリの版。配布(clasp push / update-deployment)のたびに変える。
 // 開いたままの古い画面が、新しい版のサーバーと話しているのに気づけるようにする(loadPdf が返し、アプリが比べる)
-var APP_VERSION = '2026-12-04a';
+var APP_VERSION = '2026-12-04b';
 
 var FOLDER_MIME = 'application/vnd.google-apps.folder';
 var PDF_MIME    = 'application/pdf';

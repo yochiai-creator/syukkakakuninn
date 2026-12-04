@@ -2545,6 +2545,18 @@ function offerDraft(){
       if(t && d.at < t){ stale.push(d.id); return false; }   // そのあと Drive に保存されている
       return true;
     });
+    // ページ数が変わったもの(訂正版をつないだ・後始末で対比表を足した)は、書き込みの位置が合わないので戻せない。
+    // 前は黙って飛ばしたのに「戻しました」と出ていた
+    var pagesOf=function(id){
+      if(!grp) return pageCount;
+      var m=grp.filter(function(x){ return x.id===id; })[0]; return m ? m.pages : -1;
+    };
+    var moved=list.filter(function(d){ return d.pages!==pagesOf(d.id); });
+    if(moved.length){
+      list=list.filter(function(d){ return moved.indexOf(d)<0; });
+      stale=stale.concat(moved.map(function(d){ return d.id; }));
+      toast("ページ数が変わったので、端末に残っていた書き込みは戻せませんでした");
+    }
     if(stale.length) draftDel(stale);
     if(!list.length) return;
     var last=new Date(Math.max.apply(null, list.map(function(d){ return d.at; })));
