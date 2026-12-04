@@ -29,6 +29,8 @@ var WORK_LIST_HOURS = [5, 23];                    // この時間帯だけ見に
 
 /** 15分ごとのトリガーから呼ぶ。振り分けが動いている間は次の回に回す */
 function copyWorkLists() {
+  // 一回限りの後始末が残っていれば済ませる(OneOff.js。15分ごとに動くので、人が何もしなくても片付く)
+  try { runPendingFixes_(); } catch (eFix) { console.warn('後始末に失敗: ' + eFix.message); }
   var tz = Session.getScriptTimeZone() || 'Asia/Tokyo';
   var hour = Number(Utilities.formatDate(new Date(), tz, 'H'));
   if (hour < WORK_LIST_HOURS[0] || hour >= WORK_LIST_HOURS[1]) return;

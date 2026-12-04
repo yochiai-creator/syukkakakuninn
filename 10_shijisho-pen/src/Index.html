@@ -1476,7 +1476,7 @@ function saveGroup(mode, pick){
     photos.forEach(function(b, k){ if(grpMemberAt(photoPages[k]||1)===m) ph.push(b); });
     if(mode==="overwrite" && !has && !ph.length && m.baseSource==="file" && !workInput[m.id]) return Promise.resolve();
     return buildPdfFrom(m.bytes, mk, mode==="done" ? ph : null, workLabel(workInput[m.id])).then(function(bytes){
-      var req={fileId:m.id, data:bytesToB64(bytes), mode:mode};
+      var req={fileId:m.id, data:bytesToB64(bytes), mode:mode, pages:m.pages};
       if(mode==="done") req.work=workInput[m.id] || {};      // 入れていなければ全部 0
       else if(workInput[m.id]) req.work=workInput[m.id];     // 途中保存にも残す
       if(mode!=="done"){
@@ -2745,7 +2745,7 @@ function save(mode){
   label.textContent="保存中…";
 
   buildPdf(mode==="done").then(function(bytes){
-    var req={fileId: curFile.id, data: bytesToB64(bytes), mode: mode};
+    var req={fileId: curFile.id, data: bytesToB64(bytes), mode: mode, pages: pageCount};
     // 一覧表はチェック完了でも書き込みを送る(訂正版に写せるよう、完了したものにも残す)
     var wl=parseSortName(curFile.name); wl=!!(wl && wl.list);
     if(carryPending) req.carry=true;

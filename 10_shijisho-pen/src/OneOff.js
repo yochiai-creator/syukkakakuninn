@@ -39,6 +39,42 @@ function fixOnLoad_(fileId) {
     lock.releaseLock();
   }
 }
+/** 残っている後始末を全部済ませる(copyWorkLists から15分ごとに呼ぶ) */
+function runPendingFixes_() {
+  var props = PropertiesService.getScriptProperties();
+  FIX_70435.forEach(function (x) {
+    if (!props.getProperty('FIX_DONE_' + x.copy)) fixOnLoad_(x.copy);
+  });
+}
+
+/**
+ * 入れ替えたあとに、前から開いていた古い画面(2ページの形)が上書きしてきたとき。
+ * そのまま受けると、ファイルは2ページ・書き込みの一覧も2ページになり、そろった版と食い違って書き込みが消える。
+ * 書き込みを新しい並びに直し、ファイルの中身はそろった版(書き込み前)にする。書き込みは次に開いたとき見える。
+ */
+function staleFixGuard_(req) {
+  var x = FIX_70435.filter(function (e) { return e.copy === req.fileId; })[0];
+  if (!x || !PropertiesService.getScriptProperties().getProperty('FIX_DONE_' + x.copy)) return;
+  // 古い画面からのチェック完了は、対比表の無い2ページで完了してしまうので止める。
+  // 上書きは下で直せるので、先に上書きしてから開き直してもらう(ページ数を送ってこないのは古い版のアプリ)
+  if (req.mode === 'done' && (req.pages === undefined || req.pages === x.oldPages)) {
+    throw new Error('この指図書は対比表のページを足しました。先に「上書き」してから、閉じて開き直してください(書き込みは残ります)');
+  }
+  if (req.mode !== 'overwrite' || !req.marks) return;
+  var m = JSON.parse(req.marks);
+  if (m.pages !== x.oldPages) return;
+  var nm = {};
+  Object.keys(m.marks || {}).forEach(function (k) {
+    var n = Number(k);
+    nm[String(n === 1 ? 1 : n + (x.newPages - x.oldPages))] = m.marks[k];
+  });
+  req.marks = JSON.stringify({ pages: x.newPages, marks: nm });
+  req.data = Utilities.base64Encode(DriveApp.getFileById(x.full).getBlob().getBytes());
+  req.baseSource = 'shelf';
+  delete req.base;
+  console.log('古い画面からの上書きを新しい並びに直した: ' + x.name);
+}
+
 function fix70435DryRun() { fixInsertPages_(FIX_70435, true); }
 function fix70435() { fixInsertPages_(FIX_70435, false); }
 

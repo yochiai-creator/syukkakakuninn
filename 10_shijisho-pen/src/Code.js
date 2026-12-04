@@ -32,7 +32,7 @@ var PROP_FOLDER = 'ROOT_FOLDER_ID';
 
 // アプリの版。配布(clasp push / update-deployment)のたびに変える。
 // 開いたままの古い画面が、新しい版のサーバーと話しているのに気づけるようにする(loadPdf が返し、アプリが比べる)
-var APP_VERSION = '2026-11-30b';
+var APP_VERSION = '2026-12-04a';
 
 var FOLDER_MIME = 'application/vnd.google-apps.folder';
 var PDF_MIME    = 'application/pdf';
@@ -805,6 +805,8 @@ function trashShelf_(fileId, meta) {
  * @return {Object} 保存結果
  */
 function savePdf(req) {
+  // 後始末でページを足したファイルを、開いたままの古い画面が上書きしてきたら、書き込みを新しい並びに直す(OneOff.js)
+  try { staleFixGuard_(req); } catch (eG) { console.warn('後始末の守りに失敗: ' + eG.message); }
   var bytes = Utilities.base64Decode(req.data);
 
   // 元のファイルの情報を1回で取る(棚の ID もプロパティに入っている)
