@@ -39,9 +39,30 @@ function fixOnLoad_(fileId) {
     lock.releaseLock();
   }
 }
+/** 2回チェック完了してできた2つ目(_2)。1つ目が残っているので、2つ目はゴミ箱へ(12/5 頼まれて) */
+var TRASH_DUPS = [
+  { id: '1UDMMnw19pgiRMvcqpLUtyhYxPLmZmhpb', name: '26.12.07_26-11088-0(1)_宇野酸素 丹南営業所_2.pdf' },
+  { id: '1cZjucfeb0xCFXaO601vhDNSF-7MKwyoP', name: '26.12.01_26-30689-0(1)_ミヤバラガス_2.pdf' }
+];
+function trashDups_(props) {
+  TRASH_DUPS.forEach(function (x) {
+    var key = 'TRASH_DONE_' + x.id;
+    if (props.getProperty(key)) return;
+    try {
+      var meta = Drive.Files.get(x.id, { supportsAllDrives: true, fields: 'name,trashed' });
+      if (meta.trashed) { props.setProperty(key, 'already'); return; }
+      if (meta.name !== x.name) { console.warn('名前が違うので見送り: ' + meta.name); props.setProperty(key, 'skip'); return; }
+      Drive.Files.update({ trashed: true }, x.id, null, { supportsAllDrives: true });
+      props.setProperty(key, new Date().toISOString());
+      console.log('ゴミ箱へ: ' + x.name);
+    } catch (e) { console.warn('ゴミ箱へ移せなかった: ' + x.name + ' ' + e); }
+  });
+}
+
 /** 残っている後始末を全部済ませる(copyWorkLists から15分ごとに呼ぶ) */
 function runPendingFixes_() {
   var props = PropertiesService.getScriptProperties();
+  trashDups_(props);
   FIX_70435.forEach(function (x) {
     if (!props.getProperty('FIX_DONE_' + x.copy)) fixOnLoad_(x.copy);
   });
