@@ -1890,6 +1890,22 @@ function renameCopiesFromMaster_() {
 
 var RENAME_OCR_BUDGET_MS = 60 * 1000;
 
+/**
+ * 得意先マスタが書き換えられていたら、コピーの名前をすぐ合わせる(作業指示一覧の15分ごとの見回りから呼ぶ)。
+ * 前は 6・12・15 時の振り分けまで待たないと名前が変わらなかった(ミライフ → シナネン 12/5)。
+ * マスタの更新時刻を覚えておき、変わったときだけ動く。
+ */
+var PROP_MASTER_SEEN = 'MASTER_SEEN_MODIFIED';
+function renameIfMasterChanged_() {
+  var props = PropertiesService.getScriptProperties();
+  var mod = Drive.Files.get(masterId_(), { supportsAllDrives: true, fields: 'modifiedTime' }).modifiedTime;
+  if (!mod || props.getProperty(PROP_MASTER_SEEN) === mod) return null;
+  var r = renameCopiesFromMaster_();
+  props.setProperty(PROP_MASTER_SEEN, mod);
+  if (r && r.件数) console.log('得意先マスタが変わったので名前を直した: ' + JSON.stringify(r));
+  return r;
+}
+
 /** 実行全体の時間の予算を使い切ったか(GAS は1回6分で止められる) */
 function overBudget_() {
   return sortStarted_ > 0 && Date.now() - sortStarted_ > SORT_TIME_BUDGET_MS;

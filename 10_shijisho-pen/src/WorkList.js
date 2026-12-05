@@ -37,6 +37,8 @@ function copyWorkLists() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(5000)) return;
   try {
+    // 得意先マスタが書き換えられていたら、名前をすぐ合わせる(振り分けの時刻まで待たない)
+    try { renameIfMasterChanged_(); } catch (eM) { console.warn('名前の合わせ直しに失敗: ' + eM.message); }
     var r = copyWorkLists_();
     if (r.件数) Logger.log(JSON.stringify(r, null, 2));
     return r;
