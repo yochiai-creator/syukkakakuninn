@@ -32,7 +32,7 @@ var PROP_FOLDER = 'ROOT_FOLDER_ID';
 
 // アプリの版。配布(clasp push / update-deployment)のたびに変える。
 // 開いたままの古い画面が、新しい版のサーバーと話しているのに気づけるようにする(loadPdf が返し、アプリが比べる)
-var APP_VERSION = '2026-12-04b';
+var APP_VERSION = '2026-12-05a';
 
 var FOLDER_MIME = 'application/vnd.google-apps.folder';
 var PDF_MIME    = 'application/pdf';
@@ -517,7 +517,7 @@ function loadPdf(fileId) {
   try { fixOnLoad_(fileId); } catch (eFix) { console.warn('後始末に失敗: ' + fileId + ' ' + eFix.message); }
   // 名前・種類・目印・指紋を1回で取る
   var meta = Drive.Files.get(fileId, {
-    supportsAllDrives: true, fields: 'id,name,mimeType,properties,md5Checksum,description,trashed,modifiedTime'
+    supportsAllDrives: true, fields: 'id,name,mimeType,properties,md5Checksum,description,trashed,modifiedTime,parents'
   });
   if (meta.mimeType !== PDF_MIME) throw new Error('PDFではありません: ' + meta.name);
   // ゴミ箱のもの(チェック完了して元を片付けたもの)は開かない。一覧に残って見えても、未チェックとして書き込ませない
@@ -563,7 +563,8 @@ function loadPdf(fileId) {
       photos: shelf.photos,       // 途中保存のときに撮ってあった現品の写真(JPEG base64)
       work: work,
       savedAt: meta.modifiedTime, // アプリの下書き(端末に控えた未保存の書き込み)がこれより古ければ使わない
-      ver: APP_VERSION
+      ver: APP_VERSION,
+      done: doneAlready_(meta)    // もうチェック完了にあれば知らせる(二重のチェックを防ぐ)
     };
   }
 
@@ -573,8 +574,40 @@ function loadPdf(fileId) {
     data: Utilities.base64Encode(DriveApp.getFileById(fileId).getBlob().getBytes()),
     work: work,
     savedAt: meta.modifiedTime,
-    ver: APP_VERSION
+    ver: APP_VERSION,
+    done: doneAlready_(meta)
   };
+}
+
+/**
+ * この指図書(同じ 日付_依頼No_ の名前)が、もう ◆チェック完了 にあるか。あれば {name, at} を返す。
+ * 30689-0(1) は 11/10 にチェック完了したあと 11/26 にまたコピーされ、11/30 にもう一度チェックされた。
+ * 開いたときに知らせて、同じものを二度チェックしないようにする。読めないときは null(開くのは止めない)
+ */
+function doneAlready_(meta) {
+  try {
+    var m = String(meta.name).match(/^(\d{2}\.\d{2}\.\d{2}_(\d{2}-\d+-\d+)(?:\(\d+\))?_)/);
+    if (!m || isWorkListName_(meta.name)) return null;
+    var ym = doneMonthOf_(meta.name);
+    var yid = findChildFolder_(DONE_FOLDER_ID, ym.y + '年');
+    var mid = yid && findChildFolder_(yid, ym.m + '月');
+    if (!mid) return null;
+    var folders = [mid], sid = findChildFolder_(mid, doneSizeName_(meta));
+    if (sid) folders.push(sid);
+    var res = Drive.Files.list({
+      q: '(' + folders.map(function (id) { return "'" + id + "' in parents"; }).join(' or ') +
+         ") and trashed = false and name contains '" + q_(m[2]) + "'",
+      fields: 'files(id,name,createdTime)', pageSize: 50,
+      supportsAllDrives: true, includeItemsFromAllDrives: true
+    });
+    var hit = (res.files || []).filter(function (f) { return f.name.indexOf(m[1]) === 0; })[0];
+    if (!hit) return null;
+    var tz = Session.getScriptTimeZone() || 'Asia/Tokyo';
+    return { name: hit.name, at: Utilities.formatDate(new Date(hit.createdTime), tz, 'M/d H:mm') };
+  } catch (e) {
+    console.warn('チェック完了の有無を確かめられませんでした: ' + meta.name + ' ' + e.message);
+    return null;
+  }
 }
 
 /** 説明欄の作業量。行が無ければ null */
@@ -946,7 +979,18 @@ function saveDone_(fileId, original, blob) {
 
   // ここまで来て初めて元ファイルを片付ける。
   // 完全削除ではなくゴミ箱なので、30日間は Drive から戻せる。
-  Drive.Files.update({ trashed: true }, fileId, null, { supportsAllDrives: true });
+  // 片付けが一時的に失敗しても、チェック完了のファイルはもうできているので「保存できませんでした」にはしない。
+  // 前はここで止まって元ファイルが残り、もう一度チェック完了されて同じものが2つできた(26-11088-0(1) 12/3)
+  var trashedOk = false;
+  for (var t = 0; t < 3 && !trashedOk; t++) {
+    try {
+      Drive.Files.update({ trashed: true }, fileId, null, { supportsAllDrives: true });
+      trashedOk = true;
+    } catch (eT) {
+      console.warn('元ファイルをゴミ箱へ移せませんでした(' + (t + 1) + '回目): ' + original.name + ' ' + eT.message);
+      if (t < 2) Utilities.sleep(1000 * (t + 1));
+    }
+  }
 
   return {
     id: created.id,
@@ -955,7 +999,8 @@ function saveDone_(fileId, original, blob) {
     url: fileUrl_(created.id),
     mode: 'done',
     folder: year + '/' + month + '/' + size,
-    trashed: original.name
+    trashed: trashedOk ? original.name : '',
+    trashFailed: !trashedOk
   };
 }
 

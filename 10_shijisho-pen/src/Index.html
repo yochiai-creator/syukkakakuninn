@@ -1358,7 +1358,7 @@ function prepMember(res, f){
   var p=parseSortName(f.name);
   if(res.work) workInput[res.id]=res.work;
   shelfPhotos(res);
-  var m={id:res.id, name:res.name, savedAt:res.savedAt, no:p ? p.no : res.name, part:orderPart(p) || 1,
+  var m={id:res.id, name:res.name, savedAt:res.savedAt, done:res.done, no:p ? p.no : res.name, part:orderPart(p) || 1,
          qty:Number(f.qty)||0, bytes:b64ToBytes(res.data), marks:{}, baseSource:"file"};
   return pdfjsLib.getDocument({data: m.bytes.slice()}).promise.then(function(doc){
     if(res.marks && (!res.pages || res.pages===doc.numPages)){
@@ -1439,7 +1439,9 @@ function doOpenGroup(files){
       markCurrent();
       toast(curFile.name + " をまとめて開きました(" + pageCount + "ページ)");
       restoreKeptPhotos();
-      offerDraft();
+      var dn=grp.filter(function(m){ return m.done; });
+      if(dn.length) warnDone(dn.map(function(m){ return {label:partLabel(m)+" ", done:m.done}; }));
+      else offerDraft();
     });
   }).catch(function(err){
     console.error(err);
@@ -1813,7 +1815,8 @@ function mountPdf(res, note){
     toast(note || (restored ? curFile.name + "(前回の書き込みを直せます)" : curFile.name));
     if(res.after) res.after();
     restoreKeptPhotos();
-    if(res.savedAt) offerDraft();     // 訂正版のつなぎ・一覧表の写し(savedAt なし)は、そのまま保存する流れなので聞かない
+    if(res.done) warnDone([{label:"", done:res.done}]);
+    else if(res.savedAt) offerDraft();     // 訂正版のつなぎ・一覧表の写し(savedAt なし)は、そのまま保存する流れなので聞かない
   }).catch(function(err){
     console.error(err);
     toast("PDFを表示できませんでした");
@@ -2461,6 +2464,13 @@ inkCv.addEventListener("pointerup", endStroke);
 inkCv.addEventListener("pointercancel", endStroke);
 inkCv.addEventListener("pointerleave", endStroke);
 
+/* もうチェック完了にある指図書を開いたら知らせる(同じものを二度チェックしないように) */
+function warnDone(list){
+  var lines=list.map(function(x){ return x.label + x.done.at + " にチェック完了しています"; }).join("\n");
+  ask("この指図書は、もうチェック完了しています。\n" + lines + "\n二重にチェックしないよう確かめてください。閉じますか?",
+      function(){ setDirty(false); closeFile(); refreshFiles(); openDrawer(); }, { yes:"閉じる" });
+}
+
 /* ---------- 下書き ----------
    保存していない書き込み・写真・特別作業を、端末(IndexedDB)にも控えておく。
    画面を読み込み直した・アプリが落ちた・確認画面から抜けられなかった、などで消えても、
@@ -2788,7 +2798,8 @@ function save(mode){
     if(savedId) forgetFileInMemo(savedId, res.mode!=="done");
     if(savedId) draftDel([savedId]);
     if(res.mode==="done"){
-      toast("チェック完了 " + res.folder + " へ保存、元ファイルはゴミ箱へ");
+      toast(res.trashFailed ? "チェック完了 " + res.folder + " へ保存しました(元ファイルは片付けられなかったので、閉じて一覧から消してください)"
+                            : "チェック完了 " + res.folder + " へ保存、元ファイルはゴミ箱へ");
       clearPhotos();
       closeFile();
     } else {
