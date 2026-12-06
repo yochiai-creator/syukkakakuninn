@@ -673,6 +673,11 @@ function sortOne_(file, sizeFolders, doneNames, result) {
   if (!size) throw new Error('品名から容器サイズを読めません');
 
   var dest = sizeFolders[size];
+  if (!dest && size !== BULK_KG) {
+    // kg が容器の重さなど別の数(38kg など)だったときは、容量から引いたサイズで探す
+    var lsize = literSizeKg_(text);
+    if (lsize && sizeFolders[lsize]) { size = lsize; dest = sizeFolders[size]; }
+  }
   if (!dest && size === BULK_KG) {
     // バルクのフォルダが無ければ作る
     var bid = childFolder_(SORT_DEST_ROOT_ID, BULK_FOLDER);
@@ -1301,12 +1306,21 @@ function extractSizeKg_(text) {
   if (kg) return kg;
 
   // kg を読めない、または複数に割れた場合は容量から引く
-  var liter = onlyOne_(countNumbers_(text, /(\d{1,3})\s*L[\s(（]/gi));
-  if (liter && LITER_TO_KG[liter]) return LITER_TO_KG[liter];
+  var lk = literSizeKg_(text);
+  if (lk) return lk;
 
   // それでも決まらないときだけ、kg のうち一番多く出た値を使う。
   // 同数なら決めない。振り分け先のフォルダが無ければ呼び出し側で弾かれる。
   return dominant_(kgCounts);
+}
+
+/**
+ * 容量(L)から容器サイズを引く。「118L (50kg)」のほか「118Lit HFPO容器」のように Lit と書くものもある
+ * (26-80039 ユニマテック。kg が無く、別紙の「@38 kg」(重さ)だけを拾って振り分けられなかった)。
+ */
+function literSizeKg_(text) {
+  var liter = onlyOne_(countNumbers_(toHalfAlnum_(text), /(\d{1,3})\s*L(?:it)?(?=[\s(（]|$)/gim));
+  return (liter && LITER_TO_KG[liter]) || 0;
 }
 
 /** 正規表現で拾えた数の出現回数を数える。 */
