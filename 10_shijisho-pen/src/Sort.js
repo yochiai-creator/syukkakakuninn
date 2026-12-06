@@ -35,6 +35,10 @@ var SORT_DEST_ROOT_ID = '1qCpeKIO3gvPWkVDqXApVREDEiWKU_3D6';
 // 振り分けはこの中を片付けない。コピー済みかどうかを見るときだけ名前を読む(移したものを二重にコピーしない)
 var GENBA_FOLDER = '現地修正';
 
+// ◆容器種類別/その他。容器サイズが読めないもの・合うフォルダが無いもの(800Lit 液化硫化水素容器など)を入れる。
+// 前はどこにも入れずに飛ばしていたので、アプリに出てこなかった(26-80024 シコク硫炭 大分)。無ければ作る
+var OTHER_FOLDER = 'その他';
+
 // 実行時間の上限(GASの6分制限に対する余裕)。
 // 1件あたりの所要時間ぶんは残しておくこと。
 var SORT_TIME_BUDGET_MS = 5 * 60 * 1000;
@@ -451,9 +455,9 @@ function runMonth_(yearName, monthName, max) {
   // 振り分けるのは出荷日が明日以降のものだけなので、チェック完了も出荷日が
   // 今月以降の月フォルダだけ見れば足りる(先月以前は読まない)
   var doneNames = collectDestNames_(sizeFolders).concat(collectCheckedNames_(true))
-    .concat(collectGenbaNames_()).concat(supersededPrefixes_());
+    .concat(collectGenbaNames_()).concat(collectNamesIn_(OTHER_FOLDER)).concat(supersededPrefixes_());
 
-  var result = { コピー: [], 済み: 0, 対象外: 0, skip: [], 未登録: [], 残り: 0, 訂正版: [] };
+  var result = { コピー: [], 済み: 0, 対象外: 0, skip: [], 未登録: [], 残り: 0, 訂正版: [], その他: [] };
   var files = DriveApp.getFolderById(src).getFilesByType(MimeType.PDF);
   var done = 0;
 
@@ -514,6 +518,11 @@ function finishResult_(result) {
   }
   if (result.名前を直した > 0) {
     memo.push('マスタに合わせてコピーの名前を ' + result.名前を直した + ' 件直しました。');
+  }
+  if (result.その他 && result.その他.length) {
+    memo.push('容器サイズが決まらない ' + result.その他.length + ' 件を「その他」に入れました。');
+  } else {
+    delete result.その他;
   }
   if (result.訂正版 && result.訂正版.length) {
     memo.push('訂正版が ' + result.訂正版.length + ' 件届きました。前の版はアプリで最初に開いたときに後ろへつなぎます。');
@@ -670,10 +679,9 @@ function sortOne_(file, sizeFolders, doneNames, result) {
   var text = readPdfText_(file);
 
   var size = extractSizeKg_(text);
-  if (!size) throw new Error('品名から容器サイズを読めません');
 
-  var dest = sizeFolders[size];
-  if (!dest && size !== BULK_KG) {
+  var dest = size ? sizeFolders[size] : null;
+  if (size && !dest && size !== BULK_KG) {
     // kg が容器の重さなど別の数(38kg など)だったときは、容量から引いたサイズで探す
     var lsize = literSizeKg_(text);
     if (lsize && sizeFolders[lsize]) { size = lsize; dest = sizeFolders[size]; }
@@ -684,7 +692,12 @@ function sortOne_(file, sizeFolders, doneNames, result) {
     dest = sizeFolders[size] = { id: bid, path: BULK_FOLDER };
     try { CacheService.getScriptCache().remove('sizeIndex:' + SORT_DEST_ROOT_ID); } catch (e) {}
   }
-  if (!dest) throw new Error(size + 'kg の振り分け先フォルダがありません');
+  if (!dest) {
+    // サイズが読めない・合うフォルダが無いものは「その他」へ(飛ばすとアプリに出てこない)
+    result.その他.push(srcName + (size ? ' — ' + size + 'kg' : ' — サイズ読めず'));
+    size = 0;
+    dest = { id: childFolder_(SORT_DEST_ROOT_ID, OTHER_FOLDER), path: OTHER_FOLDER };
+  }
 
   // 出荷先はマスタを優先する。OCR の読みは会社名が崩れるため、
   // 得意先コードで引き当てて正しい表記に置き換える。
@@ -716,7 +729,7 @@ function sortOne_(file, sizeFolders, doneNames, result) {
   // 数量・容器No. はアプリの日にちの一覧に出す。
   var info = extractOrderInfo_(text);
   if (code) info[INFO_CODE] = code;
-  info[INFO_SIZE] = sizeLabel_(size);   // 振り分けで決めたサイズ。チェック完了の仕分けに使う
+  info[INFO_SIZE] = size ? sizeLabel_(size) : OTHER_FOLDER;   // 振り分けで決めたサイズ。チェック完了の仕分けに使う
   if (destRead) info[INFO_DEST] = destRead.slice(0, 40);
 
   // 訂正版: 前の版を説明欄で結び、まだチェック前の前の版のコピーはゴミ箱へ
@@ -1495,8 +1508,11 @@ function collectDestNames_(sizeFolders) {
 }
 
 /** ◆容器種類別/現地修正 にあるファイル名。フォルダが無ければ空 */
-function collectGenbaNames_() {
-  var id = findChildFolder_(SORT_DEST_ROOT_ID, GENBA_FOLDER);
+function collectGenbaNames_() { return collectNamesIn_(GENBA_FOLDER); }
+
+/** ◆容器種類別/<name> にあるファイル名。フォルダが無ければ空 */
+function collectNamesIn_(name) {
+  var id = findChildFolder_(SORT_DEST_ROOT_ID, name);
   if (!id) return [];
   var names = [], it = DriveApp.getFolderById(id).getFiles();
   while (it.hasNext()) names.push(it.next().getName());
@@ -1774,6 +1790,8 @@ function moveOverdueCopies_() {
 
   var dest  = overdueFolder_();
   var index = buildSizeIndex_(SORT_DEST_ROOT_ID);
+  var otherId = findChildFolder_(SORT_DEST_ROOT_ID, OTHER_FOLDER);
+  if (otherId) index = Object.assign({ other: { id: otherId, path: OTHER_FOLDER } }, index);
 
   var moved = [];
 
