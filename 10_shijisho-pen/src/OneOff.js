@@ -59,9 +59,23 @@ function trashDups_(props) {
   });
 }
 
+/**
+ * 12/10 9:30 の FAX で 26-50631-0(3) が「(2)」の名前で保存された(中身は(3) HEP95101~95180)。
+ * (3) のコピーは手で作ったので、この元から「(2)」のコピーを作らないよう、振り分けの「古い版の印」に足す。
+ */
+var BLOCK_PREFIXES = ['26.12.11_26-50631-0(2)_'];
+function blockPrefixes_(props) {
+  if (props.getProperty('BLOCK_DONE_50631')) return;
+  var list = supersededPrefixes_();
+  BLOCK_PREFIXES.forEach(function (p) { if (list.indexOf(p) < 0) list.push(p); });
+  props.setProperty(PROP_SUPERSEDED, JSON.stringify(list.slice(-300)));
+  props.setProperty('BLOCK_DONE_50631', new Date().toISOString());
+}
+
 /** 残っている後始末を全部済ませる(copyWorkLists から15分ごとに呼ぶ) */
 function runPendingFixes_() {
   var props = PropertiesService.getScriptProperties();
+  try { blockPrefixes_(props); } catch (e) { console.warn('古い版の印を足せなかった: ' + e); }
   trashDups_(props);
   FIX_70435.forEach(function (x) {
     if (!props.getProperty('FIX_DONE_' + x.copy)) fixOnLoad_(x.copy);
