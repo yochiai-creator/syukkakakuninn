@@ -295,9 +295,12 @@ function previousVersion_(orderNo, date, first) {
   var pick = function (v) { if (!prev || v.created > prev.created) prev = v; };
   (idx.versions[orderNo] || []).forEach(function (v) { if (v.key !== date) pick(v); });
   if (prev || !first) return prev;
-  var base = orderBase_(orderNo);
+  // (1) の有無だけ違うものに限る。(2) を取り消して (4)(5) に分け直したとき、(4) を (2) の訂正版として
+  // 80本の前の版のページを19本の (4) の後ろにつないでいた(26-50631、12/10)
+  var base = orderBase_(orderNo), plain = orderNo.replace(/\(1\)$/, '');
+  if (plain !== base) return prev;
   Object.keys(idx.versions).forEach(function (no) {
-    if (no === orderNo || orderBase_(no) !== base) return;
+    if (no === orderNo || no.replace(/\(1\)$/, '') !== base) return;
     idx.versions[no].forEach(function (v) { if (v.first === first) pick(v); });
   });
   return prev;
