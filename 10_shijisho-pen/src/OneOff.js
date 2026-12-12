@@ -105,9 +105,37 @@ function unmarkFalseSaved_(props) {
   props.setProperty('UNMARK_FALSE_SAVED_LIST', out.join('\n').slice(0, 8000));
 }
 
+/**
+ * チェック完了しないまま出荷日超過へ移った作業指示一覧表を、アプリに戻す(12/12 頼まれて)。
+ * 印(WL_KEEP_PROP)を付けるので、チェック完了するまでは出荷日超過へ移さない。
+ */
+var RESTORE_WORK_LISTS = [
+  { id: '1DaZUREWbqEw2ev9lqhJOXbBLVlttFodv', name: '26.12.01_作業指示一覧表.pdf' },
+  { id: '1asfp0nBE365rP1i0yLBxo0TashxwaIwl', name: '26.12.09_作業指示一覧表.pdf' },
+  { id: '13MjyVhmlYYqUJ1EahvgGpSV0lGJv6oD0', name: '26.12.10_作業指示一覧表.pdf' },
+  { id: '1igZrk-mFuACKUt0CMgIaypnWirBhUATi', name: '26.12.11_作業指示一覧表.pdf' }
+];
+function restoreWorkLists_(props) {
+  if (props.getProperty('RESTORE_WL_DONE')) return;
+  var dest = cachedChildFolder_(SORT_DEST_ROOT_ID, WORK_LIST_FOLDER), over = overdueFolderId_(), out = [];
+  RESTORE_WORK_LISTS.forEach(function (x) {
+    var meta = Drive.Files.get(x.id, { supportsAllDrives: true, fields: 'name,parents,trashed' });
+    if (meta.trashed || meta.name !== x.name || (meta.parents || []).indexOf(over) < 0) {
+      out.push(x.name + ' 見送り'); return;
+    }
+    var pr = {}; pr[WL_KEEP_PROP] = '1';
+    Drive.Files.update({ properties: pr }, x.id, null,
+      { addParents: dest, removeParents: over, supportsAllDrives: true });
+    out.push(x.name + ' 戻した');
+  });
+  console.log('作業指示一覧表を戻した: ' + out.join(', '));
+  props.setProperty('RESTORE_WL_DONE', new Date().toISOString() + ' ' + out.join(', '));
+}
+
 /** 残っている後始末を全部済ませる(copyWorkLists から15分ごとに呼ぶ) */
 function runPendingFixes_() {
   var props = PropertiesService.getScriptProperties();
+  try { restoreWorkLists_(props); } catch (eR) { console.warn('作業指示一覧表を戻せなかった: ' + eR); }
   try { unmarkFalseSaved_(props); } catch (eU) { console.warn('途中保存の目印を外せなかった: ' + eU); }
   try { blockPrefixes_(props); } catch (e) { console.warn('古い版の印を足せなかった: ' + e); }
   trashDups_(props);

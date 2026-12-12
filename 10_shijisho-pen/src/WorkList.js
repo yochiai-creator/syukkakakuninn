@@ -25,6 +25,8 @@ var WORK_LIST_FOLDER = '作業指示一覧表';          // 容器種類別・�
 var PROP_WL_COPIED = 'WORK_LIST_COPIED';          // コピー済みの元ファイル ID(JSON の配列)
 var PROP_WL_TRIGGER = 'WORK_LIST_TRIGGER';
 var WORK_LIST_EVERY_MIN = 15;
+// 出荷日超過から戻した一覧表の印。出荷日を過ぎていても、チェック完了するまで容器種類別に置く
+var WL_KEEP_PROP = 'keepAfterShip';
 var WORK_LIST_HOURS = [5, 23];                    // この時間帯だけ見に行く(5時〜23時前)。先の日の分が夕方に届くこともある
 
 /** 15分ごとのトリガーから呼ぶ。振り分けが動いている間は次の回に回す */
@@ -116,6 +118,7 @@ function copyWorkLists_() {
   listPdfMeta_(dest).forEach(function (f) {
     var m = f.name.match(/^(\d{2}\.\d{2}\.\d{2})_/);
     if (!m || dayNum_(m[1]) >= today) return;
+    if (f.properties && f.properties[WL_KEEP_PROP]) return;   // 出荷日超過から戻したもの(チェック完了まで置く)
     DriveApp.getFileById(f.id).moveTo(overdueFolder_());
     moved++;
   });
