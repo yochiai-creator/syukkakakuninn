@@ -72,9 +72,43 @@ function blockPrefixes_(props) {
   props.setProperty('BLOCK_DONE_50631', new Date().toISOString());
 }
 
+/**
+ * 開いてもいないのに「途中保存」になっていたコピーの目印を外す(12/12)。
+ * 振り分けの markSavedCopies_ が、元の指図書と中身の指紋が違うだけで目印を付けていた。
+ * アプリで上書きしたものには棚(書き込みデータ)の ID が付く。それが無く、目印の時刻が
+ * コピーを作った時刻から10分以内のものは、人が書き込んだものではない。
+ */
+function unmarkFalseSaved_(props) {
+  if (props.getProperty('UNMARK_FALSE_SAVED_DONE')) return;
+  var out = [], token = null;
+  do {
+    var res = Drive.Files.list(withSavedScope_({
+      q: savedQuery_(), pageSize: 200, pageToken: token || undefined,
+      fields: 'nextPageToken,files(id,name,createdTime,properties)',
+      supportsAllDrives: true, includeItemsFromAllDrives: true
+    }));
+    (res.files || []).forEach(function (f) {
+      var pr = f.properties || {};
+      if (pr[SHELF_BASE_PROP] || pr[SHELF_MARKS_PROP]) return;
+      var at = Date.parse(pr[SAVED_AT_PROP] || ''), made = Date.parse(f.createdTime || '');
+      if (!at || !made || Math.abs(at - made) > 10 * 60 * 1000) return;
+      var clear = {};
+      clear[SAVED_PROP] = null;
+      clear[SAVED_AT_PROP] = null;
+      Drive.Files.update({ properties: clear }, f.id, null, { supportsAllDrives: true });
+      out.push(f.name);
+    });
+    token = res.nextPageToken;
+  } while (token);
+  console.log('途中保存の目印を外した ' + out.length + ' 件: ' + out.join(', '));
+  props.setProperty('UNMARK_FALSE_SAVED_DONE', new Date().toISOString() + ' ' + out.length + '件');
+  props.setProperty('UNMARK_FALSE_SAVED_LIST', out.join('\n').slice(0, 8000));
+}
+
 /** 残っている後始末を全部済ませる(copyWorkLists から15分ごとに呼ぶ) */
 function runPendingFixes_() {
   var props = PropertiesService.getScriptProperties();
+  try { unmarkFalseSaved_(props); } catch (eU) { console.warn('途中保存の目印を外せなかった: ' + eU); }
   try { blockPrefixes_(props); } catch (e) { console.warn('古い版の印を足せなかった: ' + e); }
   trashDups_(props);
   FIX_70435.forEach(function (x) {

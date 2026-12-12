@@ -144,7 +144,8 @@ function runSort() {
     if (early.チェック完了の読み直し残り) r.残り += early.チェック完了の読み直し残り;
 
     put_(r, '名前を直した', step_(renameCopiesFromMaster_));
-    put_(r, '途中保存の目印を付けた', step_(markSavedCopies_));
+    // 途中保存の目印の付け足し(markSavedCopies_)はやめた。元の指図書があとから差し替わる(欠損補完など)と
+    // 中身の指紋が変わり、開いてもいないコピーに目印を付けていた(26.11.26_26-50610-0(1) など。OneOff.js 参照)
     // 本社から届いた作業指示一覧表を容器種類別へコピーする(15分ごとにも見ている)
     put_(r, '作業指示一覧表をコピーした', step_(copyWorkLists_));
     put_(r, '作っていた追加分を片付けた', step_(removeExtraLists_));
