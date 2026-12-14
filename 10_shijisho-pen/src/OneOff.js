@@ -17,7 +17,11 @@ var FIX_70435 = [
     name: '26.12.08_26-70435-0(4)_東愛知ガス供給ネット.pdf', oldPages: 2, newPages: 3 },
   { copy: '1bFGMA2Eoao41erAClWC42uMXBUi_Wr6V', full: '1tPJSz5TTo_E42ewpRFgJhvzRgwXMOflw',
     name: '26.12.08_26-70435-0(5)_東愛知ガス供給ネット.pdf', oldPages: 2, newPages: 4,
-    info: { '数量': '99', '容器No': 'HEP87701~HEP87799' } }
+    info: { '数量': '99', '容器No': 'HEP87701~HEP87799' } },
+  // 12/9 18:20 の FAX の 26-70495-0(2)。自動仕分けが対比表(FAX の19ページ目)を落とし、表紙だけになっていた。
+  // 表紙 + FAX の19ページ目をつないだもの(作業用_26-70495-0(2)_対比表つき.pdf)に入れ替える(12/14)
+  { copy: '1Puh58nNvtmMjMBCXvXt-UtmB8XDZn75Q', full: '1S7FH_UExaHdYmO8hdM2Ifkhy-x7i2sMw',
+    name: '26.12.16_26-70495-0(2)_(株)TOKAI 中遠支店.pdf', oldPages: 1, newPages: 2 }
 ];
 /** アプリで開いたとき(loadPdf)に、そのファイルの後始末がまだなら済ませる。済んだら覚えて、次からは何もしない */
 function fixOnLoad_(fileId) {
