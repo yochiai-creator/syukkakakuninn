@@ -822,6 +822,27 @@ function extractOrderInfo_(text) {
 
   m = t.match(/容器(?:No|NO|№)\.?\s*[:：]?\s*([A-Z]{1,4}\d{3,7})[\s\\~〜～\-]+([A-Z]{1,4}\d{3,7})/);
   if (m) info[INFO_RANGE] = m[1] + '~' + m[2];
+  if (!info[INFO_RANGE]) {
+    // 「容器No:」と2つの番号のあいだに ~ が読めず、改行で分かれていることがある(26-70495-0(4) HEP94374 / HEP94444)。
+    // 「容器No」のすぐ後ろに、頭の記号が同じで後ろの方が大きい番号が2つ並んでいれば範囲とみなす
+    var re = /容器(?:No|NO|№)/g, hit;
+    while (!info[INFO_RANGE] && (hit = re.exec(t))) {
+      var codes = t.slice(hit.index, hit.index + 80).match(/[A-Z]{1,4}\d{3,7}/g) || [];
+      if (codes.length < 2) continue;
+      var a = codes[0].match(/^([A-Z]+)(\d+)$/), b = codes[1].match(/^([A-Z]+)(\d+)$/);
+      if (a && b && a[1] === b[1] && a[2].length === b[2].length && Number(b[2]) > Number(a[2])) {
+        info[INFO_RANGE] = codes[0] + '~' + codes[1];
+      }
+    }
+  }
+
+  // 数量を読み違えた(72 を 12 と読んだ 26-70495-0(3))ときは、容器No. の続き番号の本数を使う。
+  // 対比表の「72 本」のように、その本数が文書のどこかに「◯本」で書いてあるときだけ
+  var rn = countRange_(info[INFO_RANGE]);
+  if (info[INFO_QTY] && rn && Number(info[INFO_QTY]) !== rn &&
+      new RegExp('(^|[^\\d])' + rn + '\\s*本').test(t)) {
+    info[INFO_QTY] = String(rn);
+  }
 
   // 数量の欄が読めなくても、容器No. が続き番号なら本数は数えられる
   // (数量の数字が Tel の行の下に回って読めなかった 26-60891 など)

@@ -132,9 +132,30 @@ function restoreWorkLists_(props) {
   props.setProperty('RESTORE_WL_DONE', new Date().toISOString() + ' ' + out.join(', '));
 }
 
+/** 読み違えた数量・読めなかった容器No. を直す(26-70495-0(3) 72本を12本、(4) 容器No. なし。12/14) */
+var FIX_INFO = [
+  { id: '1Fl1Umxbo8FsB6P3mi3KDJPZCY5vDhxZf', name: '26.12.16_26-70495-0(3)_(株)TOKAI.pdf', info: { '数量': '72' } },
+  { id: '1FarBbBg835Ot-EuP6vCzWlYoyynRUyqh', name: '26.12.16_26-70495-0(4)_(株)TOKAI 中遠支店.pdf',
+    info: { '容器No': 'HEP94374~HEP94444' } }
+];
+function fixInfo_(props) {
+  if (props.getProperty('FIX_INFO_70495')) return;
+  var out = [];
+  FIX_INFO.forEach(function (x) {
+    var meta = Drive.Files.get(x.id, { supportsAllDrives: true, fields: 'name,description,trashed' });
+    if (meta.trashed || meta.name !== x.name) { out.push(x.name + ' 見送り'); return; }
+    var inf = readInfo_(meta.description);
+    Object.keys(x.info).forEach(function (k) { inf[k] = x.info[k]; });
+    Drive.Files.update({ description: writeInfo_(inf) }, x.id, null, { supportsAllDrives: true });
+    out.push(x.name + ' 直した');
+  });
+  props.setProperty('FIX_INFO_70495', new Date().toISOString() + ' ' + out.join(', '));
+}
+
 /** 残っている後始末を全部済ませる(copyWorkLists から15分ごとに呼ぶ) */
 function runPendingFixes_() {
   var props = PropertiesService.getScriptProperties();
+  try { fixInfo_(props); } catch (eI) { console.warn('数量・容器No. を直せなかった: ' + eI); }
   try { restoreWorkLists_(props); } catch (eR) { console.warn('作業指示一覧表を戻せなかった: ' + eR); }
   try { unmarkFalseSaved_(props); } catch (eU) { console.warn('途中保存の目印を外せなかった: ' + eU); }
   try { blockPrefixes_(props); } catch (e) { console.warn('古い版の印を足せなかった: ' + e); }
