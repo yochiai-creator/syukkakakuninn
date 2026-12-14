@@ -46,7 +46,9 @@ function fixOnLoad_(fileId) {
 /** 2回チェック完了してできた2つ目(_2)。1つ目が残っているので、2つ目はゴミ箱へ(12/5 頼まれて) */
 var TRASH_DUPS = [
   { id: '1UDMMnw19pgiRMvcqpLUtyhYxPLmZmhpb', name: '26.12.07_26-11088-0(1)_宇野酸素 丹南営業所_2.pdf' },
-  { id: '1cZjucfeb0xCFXaO601vhDNSF-7MKwyoP', name: '26.12.01_26-30689-0(1)_ミヤバラガス_2.pdf' }
+  { id: '1cZjucfeb0xCFXaO601vhDNSF-7MKwyoP', name: '26.12.01_26-30689-0(1)_ミヤバラガス_2.pdf' },
+  // 26-70495-0(2) の対比表だけのもの(依頼Noの読み違い)。(2) に対比表をつないだので要らない(12/14)
+  { id: '1sxUOxTDuNnTHkWsmagY4XV3vAyjI1JcF', name: '26.12.16_26-70496-0_(株)TOKAI 中遠支店.pdf' }
 ];
 function trashDups_(props) {
   TRASH_DUPS.forEach(function (x) {
@@ -67,13 +69,17 @@ function trashDups_(props) {
  * 12/10 9:30 の FAX で 26-50631-0(3) が「(2)」の名前で保存された(中身は(3) HEP95101~95180)。
  * (3) のコピーは手で作ったので、この元から「(2)」のコピーを作らないよう、振り分けの「古い版の印」に足す。
  */
-var BLOCK_PREFIXES = ['26.12.11_26-50631-0(2)_'];
+// 26.12.16_26-70496-0 は、26-70495-0(2) の対比表を自動仕分けが「70496」と読み違えて別の指図書にしたもの(12/14)
+var BLOCK_PREFIXES = ['26.12.11_26-50631-0(2)_', '26.12.16_26-70496-0_'];
 function blockPrefixes_(props) {
-  if (props.getProperty('BLOCK_DONE_50631')) return;
-  var list = supersededPrefixes_();
-  BLOCK_PREFIXES.forEach(function (p) { if (list.indexOf(p) < 0) list.push(p); });
+  var list = supersededPrefixes_(), add = BLOCK_PREFIXES.filter(function (p) { return list.indexOf(p) < 0; });
+  if (!add.length) return;
+  // 一度足した印が、あとで古いものから捨てられて(300件)また足されないよう、足したものは覚える
+  add = add.filter(function (p) { return !props.getProperty('BLOCK_DONE_' + p); });
+  if (!add.length) return;
+  list = list.concat(add);
   props.setProperty(PROP_SUPERSEDED, JSON.stringify(list.slice(-300)));
-  props.setProperty('BLOCK_DONE_50631', new Date().toISOString());
+  add.forEach(function (p) { props.setProperty('BLOCK_DONE_' + p, new Date().toISOString()); });
 }
 
 /**
