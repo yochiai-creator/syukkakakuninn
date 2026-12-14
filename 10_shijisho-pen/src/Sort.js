@@ -732,6 +732,12 @@ function sortOne_(file, sizeFolders, doneNames, result) {
   // 直されたとき、OCR をやり直さずにこのコピーの名前を直せる。
   // 数量・容器No. はアプリの日にちの一覧に出す。
   var info = extractOrderInfo_(text);
+  // 自動仕分けが表紙・対比表を照らし合わせて(食い違えば AI で読み直して)決めた数量・容器No. があれば、それを使う
+  try {
+    var sp = Drive.Files.get(file.getId(), { supportsAllDrives: true, fields: 'properties' }).properties || {};
+    if (sp.penQty) info[INFO_QTY] = String(Number(sp.penQty));
+    if (sp.penRange) info[INFO_RANGE] = sp.penRange;
+  } catch (eP) { /* 読めなければ自分で読んだもの */ }
   if (code) info[INFO_CODE] = code;
   info[INFO_SIZE] = size ? sizeLabel_(size) : OTHER_FOLDER;   // 振り分けで決めたサイズ。チェック完了の仕分けに使う
   if (destRead) info[INFO_DEST] = destRead.slice(0, 40);
@@ -814,6 +820,56 @@ function writeInfo_(info) {
  * 指図書の本文から、作業指示一覧に載せる項目を取る。読めないものは入れない。
  *   数量 … 対比表の「数量 40本」を先に見る。無ければ 1枚目の「数量: 40」
  */
+/**
+ * 数量と容器No. を、指図書の中の別々の書き方で照らし合わせて決める。
+ *   表紙の「数量」/ 対比表の「72 本」/ 容器No. の続き番号の本数 / 対比表に並んだ容器No. の数
+ * 2つ以上が同じ数を指していれば、それを採る(どれも1つずつなら表紙の数量のまま)。
+ *   26-70495-0(3): 表紙を 12 と読んだが、「72 本」と容器No.(HEP94301~94372)は 72 → 72
+ *   26-11053: 容器No. を 2本分と読み違えたが、表紙と対比表は 50 → 数量 50 のまま。対比表の並びが
+ *             50本の続き番号なら、容器No. もそこから直す
+ */
+function reconcileQty_(t, info) {
+  var votes = {}, vote = function (n) { if (n > 0 && n < 1000) votes[n] = (votes[n] || 0) + 1; };
+  var cover = Number(info[INFO_QTY]) || 0;
+  vote(cover);
+  var rn = countRange_(info[INFO_RANGE]);
+  vote(rn);
+  // 「◯本」で一番多く出てくる数(同数で並んだら使わない)
+  var hon = {}, m, re = /(^|[^\d])(\d{1,3})\s*本/g;
+  while ((m = re.exec(t))) hon[m[2]] = (hon[m[2]] || 0) + 1;
+  var honTop = 0, honN = 0, tie = false;
+  Object.keys(hon).forEach(function (k) {
+    if (hon[k] > honN) { honTop = Number(k); honN = hon[k]; tie = false; } else if (hon[k] === honN) tie = true;
+  });
+  if (!tie) vote(honTop);
+  // 対比表に並んだ容器No.(頭の記号が一番多いもの)。抜けなく続き番号なら、その数
+  var list = listedContainers_(t);
+  // (表紙の「容器No: A ~ B」の2つだけでは数えない。読み違えた範囲そのものを数えてしまうので3つ以上のとき)
+  if (list && list.full && list.n >= 3) vote(list.n);
+
+  var best = cover, bestV = 0;
+  Object.keys(votes).forEach(function (k) {
+    if (votes[k] > bestV || (votes[k] === bestV && Number(k) === cover)) { best = Number(k); bestV = votes[k]; }
+  });
+  if (bestV < 2) return;                      // 照らし合わせても決まらない
+  if (best !== cover) info[INFO_QTY] = String(best);
+  if (rn !== best && list && list.full && list.n >= 3 && list.n === best) info[INFO_RANGE] = list.from + '~' + list.to;
+}
+
+/** 文書に出てくる容器No.(HEP93293 など)のうち、頭の記号が一番多いもの。{n, from, to, full(抜けなく続き番号)} */
+function listedContainers_(t) {
+  var codes = String(t).replace(/\s/g, '').match(/[A-Z]{3}\d{5}/g) || [];
+  var by = {};
+  codes.forEach(function (c) { (by[c.slice(0, 3)] = by[c.slice(0, 3)] || {})[c.slice(3)] = true; });
+  var pre = null, most = 0;
+  Object.keys(by).forEach(function (k) { var n = Object.keys(by[k]).length; if (n > most) { most = n; pre = k; } });
+  if (!pre || most < 2) return null;
+  var nums = Object.keys(by[pre]).map(Number).sort(function (a, b) { return a - b; });
+  var lo = nums[0], hi = nums[nums.length - 1];
+  var pad = function (n) { return pre + ('00000' + n).slice(-5); };
+  return { n: nums.length, from: pad(lo), to: pad(hi), full: hi - lo + 1 === nums.length };
+}
+
 function extractOrderInfo_(text) {
   var t = toHalfAlnum_(text), info = {}, m;
 
@@ -836,14 +892,7 @@ function extractOrderInfo_(text) {
     }
   }
 
-  // 数量を読み違えた(72 を 12 と読んだ 26-70495-0(3))ときは、容器No. の続き番号の本数を使う。
-  // 対比表の「72 本」のように、その本数が文書に「◯本」で書いてあり、読んだ数量の「◯本」はどこにも無いときだけ
-  // (容器No. の方を読み違えた 26-11053 50本・範囲2本 のようなものは数量を変えない)
-  var rn = countRange_(info[INFO_RANGE]);
-  var hon = function (n) { return new RegExp('(^|[^\\d])' + n + '\\s*本').test(t); };
-  if (info[INFO_QTY] && rn && Number(info[INFO_QTY]) !== rn && hon(rn) && !hon(Number(info[INFO_QTY]))) {
-    info[INFO_QTY] = String(rn);
-  }
+  reconcileQty_(t, info);
 
   // 数量の欄が読めなくても、容器No. が続き番号なら本数は数えられる
   // (数量の数字が Tel の行の下に回って読めなかった 26-60891 など)

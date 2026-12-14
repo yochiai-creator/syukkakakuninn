@@ -192,6 +192,7 @@
   .row.tr.grpOpen .st{font-size:20px; color:#0b4f6c;}
   .row.tr .meta{display:block; margin-top:2px; font-size:13px; font-weight:400; color:#4a4d54;
     font-variant-numeric:tabular-nums; word-break:normal;}
+  .row.tr .meta .odd{color:#b3261e; font-weight:700;}
 
   .row.tr.wlist .no, .row.tr.wlist .to{font-weight:700; color:#0b4f6c;}
   .st{display:inline-block; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600;
@@ -1108,6 +1109,12 @@ function rangeCount(r){
   return n>=1 && n<1000 ? n : 0;
 }
 
+/* 数量と容器No. の続き番号の本数が食い違うか(読み違いの見込み。容器No. が飛び番のこともある) */
+function qtyOdd(f){
+  var n=rangeCount(f.range), q=Number(f.qty)||0;
+  return !!(n && q && n!==q);
+}
+
 function dayFileRow(f){
   var p=parseSortName(f.name);
   var d=document.createElement("div");
@@ -1121,6 +1128,12 @@ function dayFileRow(f){
     // 容器No. と本数(振り分けで読んだもの)。HEP69901〜HEP69908 · 8本
     var mt=document.createElement("span"); mt.className="meta";
     mt.textContent=[shortRange(f.range), f.qty ? f.qty+"本" : ""].filter(Boolean).join(" · ");
+    if(qtyOdd(f)){
+      // 数量と容器No. の本数が合わない(どちらかの読み違い)。原本で確かめてもらう
+      var w=document.createElement("b"); w.className="odd";
+      w.textContent=" ⚠容器No.は"+rangeCount(f.range)+"本分";
+      mt.appendChild(w);
+    }
     to.appendChild(mt);
   }
   var st=document.createElement("span"); st.className="st";
@@ -1329,6 +1342,12 @@ function groupRow(g){
   to.textContent="まとめて開く " + parts;
   var mt=document.createElement("span"); mt.className="meta";
   mt.textContent=g.files.length + "枚" + (g.qty ? " · 合計 " + g.qty + "本" : "");
+  var odd=g.files.filter(qtyOdd).map(function(f){ return "(" + (orderPart(parseSortName(f.name))||1) + ")"; });
+  if(odd.length){
+    var w=document.createElement("b"); w.className="odd";
+    w.textContent=" ⚠" + odd.join("") + "の本数を確かめて";
+    mt.appendChild(w);
+  }
   to.appendChild(mt);
   var st=document.createElement("span"); st.className="st"; st.textContent="\u203a";
   d.appendChild(no); d.appendChild(to); d.appendChild(st);
