@@ -1100,6 +1100,14 @@ function shortRange(r){
   return m[1]+m[2]+"〜"+(m[1]===m[3] ? m[4] : m[3]+m[4]);
 }
 
+/* 容器No. の続き番号の本数('HEP94301~HEP94372' → 72)。分からなければ 0 */
+function rangeCount(r){
+  var m=String(r||"").match(/^([A-Z]+)(\d+)~([A-Z]+)(\d+)$/);
+  if(!m || m[1]!==m[3] || m[2].length!==m[4].length) return 0;
+  var n=Number(m[4])-Number(m[2])+1;
+  return n>=1 && n<1000 ? n : 0;
+}
+
 function dayFileRow(f){
   var p=parseSortName(f.name);
   var d=document.createElement("div");
@@ -1359,7 +1367,8 @@ function prepMember(res, f){
   if(res.work) workInput[res.id]=res.work;
   shelfPhotos(res);
   var m={id:res.id, name:res.name, savedAt:res.savedAt, done:res.done, no:p ? p.no : res.name, part:orderPart(p) || 1,
-         qty:Number(f.qty)||0, bytes:b64ToBytes(res.data), marks:{}, baseSource:"file"};
+         // 対比表のページ数を本数から出すので、数量を少なく読み違えていても(72 を 12)容器No. の本数で補う
+         qty:Math.max(Number(f.qty)||0, rangeCount(f.range)), bytes:b64ToBytes(res.data), marks:{}, baseSource:"file"};
   return pdfjsLib.getDocument({data: m.bytes.slice()}).promise.then(function(doc){
     if(res.marks && (!res.pages || res.pages===doc.numPages)){
       m.marks=res.marks; m.baseSource="shelf"; m.pages=doc.numPages;
