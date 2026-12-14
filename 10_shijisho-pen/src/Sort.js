@@ -837,10 +837,11 @@ function extractOrderInfo_(text) {
   }
 
   // 数量を読み違えた(72 を 12 と読んだ 26-70495-0(3))ときは、容器No. の続き番号の本数を使う。
-  // 対比表の「72 本」のように、その本数が文書のどこかに「◯本」で書いてあるときだけ
+  // 対比表の「72 本」のように、その本数が文書に「◯本」で書いてあり、読んだ数量の「◯本」はどこにも無いときだけ
+  // (容器No. の方を読み違えた 26-11053 50本・範囲2本 のようなものは数量を変えない)
   var rn = countRange_(info[INFO_RANGE]);
-  if (info[INFO_QTY] && rn && Number(info[INFO_QTY]) !== rn &&
-      new RegExp('(^|[^\\d])' + rn + '\\s*本').test(t)) {
+  var hon = function (n) { return new RegExp('(^|[^\\d])' + n + '\\s*本').test(t); };
+  if (info[INFO_QTY] && rn && Number(info[INFO_QTY]) !== rn && hon(rn) && !hon(Number(info[INFO_QTY]))) {
     info[INFO_QTY] = String(rn);
   }
 
