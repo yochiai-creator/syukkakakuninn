@@ -27,6 +27,7 @@ var PROP_WL_TRIGGER = 'WORK_LIST_TRIGGER';
 var WORK_LIST_EVERY_MIN = 15;
 // 出荷日超過から戻した一覧表の印。出荷日を過ぎていても、チェック完了するまで容器種類別に置く
 var WL_KEEP_PROP = 'keepAfterShip';
+var WL_MOVE_OVERDUE = false;   // true にすると、出荷日を過ぎた一覧表を出荷日超過へ移す(前の動き)
 var WORK_LIST_HOURS = [5, 23];                    // この時間帯だけ見に行く(5時〜23時前)。先の日の分が夕方に届くこともある
 
 /** 15分ごとのトリガーから呼ぶ。振り分けが動いている間は次の回に回す */
@@ -113,9 +114,10 @@ function copyWorkLists_() {
   });
   props.setProperty(PROP_WL_COPIED, JSON.stringify(copied.slice(-100)));
 
-  // 出荷日を過ぎてもチェック完了していない一覧表は、指図書と同じく 要確認/出荷日超過 へ
+  // 出荷日を過ぎてもチェック完了していない一覧表は、前は 要確認/出荷日超過 へ移していた。
+  // 日にちが過ぎてから書き込むこともあるので、今は移さずにチェック完了まで置く(12/14 頼まれて)
   var moved = 0;
-  listPdfMeta_(dest).forEach(function (f) {
+  if (WL_MOVE_OVERDUE) listPdfMeta_(dest).forEach(function (f) {
     var m = f.name.match(/^(\d{2}\.\d{2}\.\d{2})_/);
     if (!m || dayNum_(m[1]) >= today) return;
     if (f.properties && f.properties[WL_KEEP_PROP]) return;   // 出荷日超過から戻したもの(チェック完了まで置く)
