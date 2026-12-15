@@ -165,9 +165,34 @@ function fixInfo_(props) {
   props.setProperty('FIX_INFO_70495', new Date().toISOString() + ' ' + out.join(', '));
 }
 
+/**
+ * 出荷日の付け替え。26-70497-0(4) は 12/15 9:57 の出し直しで出荷希望日 12/15 が手書きで 12/23 に直されていたが、
+ * 自動仕分けは 12/16 で保存した(12/15 頼まれて)。元の指図書とコピーの名前の日付を変える。
+ * 元も変えるので、振り分けが古い日付でもう一度コピーすることはない。
+ */
+var RENAME_DATES = [
+  { id: '1BcfN7PPgqWz6MehPJIOshNpeGeok1qR_', from: '26.12.16_26-70497-0(4)', to: '26.12.23_26-70497-0(4)' },
+  { id: '1KLCwG0MvaCQjfkMz27rsg3MSS4Xfto_y', from: '26.12.16_26-70497-0(4)', to: '26.12.23_26-70497-0(4)' }
+];
+function renameDates_(props) {
+  RENAME_DATES.forEach(function (x) {
+    var key = 'RENAME_DONE_' + x.id;
+    if (props.getProperty(key)) return;
+    try {
+      var meta = Drive.Files.get(x.id, { supportsAllDrives: true, fields: 'name,trashed' });
+      if (meta.trashed || meta.name.indexOf(x.from) < 0) { props.setProperty(key, 'skip:' + meta.name); return; }
+      var name = meta.name.replace(x.from, x.to);
+      Drive.Files.update({ name: name }, x.id, null, { supportsAllDrives: true });
+      props.setProperty(key, new Date().toISOString() + ' ' + name);
+      console.log('日付を付け替えた: ' + meta.name + ' → ' + name);
+    } catch (e) { console.warn('日付を付け替えられなかった: ' + x.id + ' ' + e); }
+  });
+}
+
 /** 残っている後始末を全部済ませる(copyWorkLists から15分ごとに呼ぶ) */
 function runPendingFixes_() {
   var props = PropertiesService.getScriptProperties();
+  try { renameDates_(props); } catch (eD) { console.warn('日付の付け替えに失敗: ' + eD); }
   try { fixInfo_(props); } catch (eI) { console.warn('数量・容器No. を直せなかった: ' + eI); }
   try { restoreWorkLists_(props); } catch (eR) { console.warn('作業指示一覧表を戻せなかった: ' + eR); }
   try { unmarkFalseSaved_(props); } catch (eU) { console.warn('途中保存の目印を外せなかった: ' + eU); }
