@@ -2852,7 +2852,8 @@ function save(mode){
     if(savedId) forgetFileInMemo(savedId, res.mode!=="done");
     if(savedId) draftDel([savedId]);
     if(res.mode==="done"){
-      toast(res.trashFailed ? "チェック完了 " + res.folder + " へ保存しました(元ファイルは片付けられなかったので、閉じて一覧から消してください)"
+      toast(res.already ? "もうチェック完了していました(" + res.already + ")。もう1つは作っていません"
+          : res.trashFailed ? "チェック完了 " + res.folder + " へ保存しました(元ファイルは片付けられなかったので、閉じて一覧から消してください)"
                             : "チェック完了 " + res.folder + " へ保存、元ファイルはゴミ箱へ");
       clearPhotos();
       closeFile();

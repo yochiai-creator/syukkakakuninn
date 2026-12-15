@@ -32,7 +32,7 @@ var PROP_FOLDER = 'ROOT_FOLDER_ID';
 
 // アプリの版。配布(clasp push / update-deployment)のたびに変える。
 // 開いたままの古い画面が、新しい版のサーバーと話しているのに気づけるようにする(loadPdf が返し、アプリが比べる)
-var APP_VERSION = '2026-12-15a';
+var APP_VERSION = '2026-12-15b';
 
 var FOLDER_MIME = 'application/vnd.google-apps.folder';
 var PDF_MIME    = 'application/pdf';
@@ -900,6 +900,7 @@ function savePdf(req) {
     // (saveDone_ が original.description をそのまま引き継ぐ)
     if (!wl && req.work) original.description = withWork_(original.description, req.work);
     var done = saveDone_(req.fileId, original, blob);
+    if (done.already) return done;           // 先のチェック完了で片付けまで済んでいる
     trashShelf_(req.fileId, original);
     if (wl) afterWorkListDone_(done, original, wlBase, req.marks);
     return done;
@@ -958,38 +959,48 @@ function saveDone_(fileId, original, blob) {
   var monthFolder = cachedChildFolder_(yearFolder, month);
   var sizeFolder  = cachedChildFolder_(monthFolder, size);
 
-  // 名前を決めてから作るまでは、ほかの保存と重ならないようにする
+  // 「もうチェック完了したか」の確かめから、作る・元をゴミ箱へ入れるまでを、ほかの保存と重ならないようにする。
+  // 前は作るところだけ守っていて、同じ指図書のチェック完了が続けて2回届くと(返事が遅くてもう一度押した・
+  // 2台で同じものを開いていた)、両方とも作って同じものが2つできた(26-20429-0 12/15 08:22・08:23、26-11172-0(1) 12/14)
   var lock = LockService.getScriptLock();
   lock.waitLock(30000);
+  var created = null, name = '', trashedOk = false;
   try {
+    var now = Drive.Files.get(fileId, { supportsAllDrives: true, fields: 'trashed' });
+    if (now.trashed) {
+      // 先のチェック完了がもう済んでいる。もう1つ作らず、済んだものを返す(画面は普通の完了として閉じる)
+      var had = doneAlready_(original);
+      return { id: '', md5: '', name: had ? had.name : original.name, url: '', mode: 'done',
+               folder: year + '/' + month + '/' + size, trashed: original.name, trashFailed: false,
+               already: had ? had.at : '済' };
+    }
     // 「別に保存」した _書込 のものでも、チェック完了では元の名前に戻す
-    var name = uniqueName_(sizeFolder, doneName_(original.name));
+    name = uniqueName_(sizeFolder, doneName_(original.name));
     blob.setName(name);
 
     // 説明欄(得意先コード・数量など)も引き継ぐ。作業指示一覧で使う
-    var created = Drive.Files.create(
+    created = Drive.Files.create(
       { name: name, parents: [sizeFolder], description: original.description || '' },
       blob,
       { supportsAllDrives: true, fields: 'id,md5Checksum' }
     );
+    if (!created || !created.id) throw new Error('チェック完了フォルダへ保存できませんでした');
+
+    // ここまで来て初めて元ファイルを片付ける。
+    // 完全削除ではなくゴミ箱なので、30日間は Drive から戻せる。
+    // 片付けが一時的に失敗しても、チェック完了のファイルはもうできているので「保存できませんでした」にはしない。
+    // 前はここで止まって元ファイルが残り、もう一度チェック完了されて同じものが2つできた(26-11088-0(1) 12/3)
+    for (var t = 0; t < 3 && !trashedOk; t++) {
+      try {
+        Drive.Files.update({ trashed: true }, fileId, null, { supportsAllDrives: true });
+        trashedOk = true;
+      } catch (eT) {
+        console.warn('元ファイルをゴミ箱へ移せませんでした(' + (t + 1) + '回目): ' + original.name + ' ' + eT.message);
+        if (t < 2) Utilities.sleep(1000 * (t + 1));
+      }
+    }
   } finally {
     lock.releaseLock();
-  }
-  if (!created || !created.id) throw new Error('チェック完了フォルダへ保存できませんでした');
-
-  // ここまで来て初めて元ファイルを片付ける。
-  // 完全削除ではなくゴミ箱なので、30日間は Drive から戻せる。
-  // 片付けが一時的に失敗しても、チェック完了のファイルはもうできているので「保存できませんでした」にはしない。
-  // 前はここで止まって元ファイルが残り、もう一度チェック完了されて同じものが2つできた(26-11088-0(1) 12/3)
-  var trashedOk = false;
-  for (var t = 0; t < 3 && !trashedOk; t++) {
-    try {
-      Drive.Files.update({ trashed: true }, fileId, null, { supportsAllDrives: true });
-      trashedOk = true;
-    } catch (eT) {
-      console.warn('元ファイルをゴミ箱へ移せませんでした(' + (t + 1) + '回目): ' + original.name + ' ' + eT.message);
-      if (t < 2) Utilities.sleep(1000 * (t + 1));
-    }
   }
 
   return {
