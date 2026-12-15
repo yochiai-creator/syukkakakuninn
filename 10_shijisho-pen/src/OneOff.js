@@ -48,7 +48,10 @@ var TRASH_DUPS = [
   { id: '1UDMMnw19pgiRMvcqpLUtyhYxPLmZmhpb', name: '26.12.07_26-11088-0(1)_宇野酸素 丹南営業所_2.pdf' },
   { id: '1cZjucfeb0xCFXaO601vhDNSF-7MKwyoP', name: '26.12.01_26-30689-0(1)_ミヤバラガス_2.pdf' },
   // 26-70495-0(2) の対比表だけのもの(依頼Noの読み違い)。(2) に対比表をつないだので要らない(12/14)
-  { id: '1sxUOxTDuNnTHkWsmagY4XV3vAyjI1JcF', name: '26.12.16_26-70496-0_(株)TOKAI 中遠支店.pdf' }
+  { id: '1sxUOxTDuNnTHkWsmagY4XV3vAyjI1JcF', name: '26.12.16_26-70496-0_(株)TOKAI 中遠支店.pdf' },
+  // 続けて2回チェック完了された2つ目(12/15 頼まれて)
+  { id: '1sOQW57bVQVzNAibTzXyI1oTF3aqGjJ8L', name: '26.12.16_26-20429-0_倉敷ガス工業_2.pdf' },
+  { id: '1YNZPGRlKaTUhUbTHPTDKIr7horo1g_7M', name: '26.12.15_26-11172-0(1)_全農広島三原燃料基地_2.pdf' }
 ];
 function trashDups_(props) {
   TRASH_DUPS.forEach(function (x) {
