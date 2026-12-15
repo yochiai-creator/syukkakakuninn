@@ -513,7 +513,7 @@ function penBusy(){ return penDown || (Date.now()-penUpAt) < PALM_GRACE_MS; }
    (紙の幅×倍率×画素密度)² で増えるので、3倍でもう超える。
    上限を超えるときは画素密度の方を下げる。見た目は少し甘くなるが、
    ペンの追従を優先する。 */
-var MAX_CANVAS_PIXELS = 12000000;
+var MAX_CANVAS_PIXELS = 8000000;   // 表・書き込み・裏の3枚になるので、1枚あたりは控えめに
 function canvasDpr(w, h){
   var dpr=Math.min(window.devicePixelRatio||1, 3);
   var cap=Math.sqrt(MAX_CANVAS_PIXELS/(w*h));
@@ -1919,27 +1919,54 @@ function packMarks(){
   return out;
 }
 
-/* ---------- render ---------- */
-function renderPage(){
+/* ---------- render ----------
+   描き直しは裏のキャンバスで行い、描き終わってから表へ写す。表のキャンバスの大きさを先に変えると
+   その場で中身が消え、拡大した大きなページは描き終わるまで真っ白に見えた。描いている間は、前の絵を
+   新しい大きさに引き伸ばして見せておく。描いている途中に次の描き直し(続けて拡大など)が来たら、
+   前の描き直しは止める。止めずに同じキャンバスへ2つ描かせると、pdf.js が失敗して白いままになっていた。 */
+var renderTask=null, renderSeq=0, offCv=null, shownZoom=1;
+/* afterSize(was): 紙の大きさを新しい倍率に変えた直後に呼ぶ(was は変える前に見えていた倍率)。
+   スクロールの位置合わせはここで行う(描き終わるのを待たない) */
+function renderPage(afterSize){
+  var seq=++renderSeq;
+  if(renderTask){ try{ renderTask.cancel(); }catch(e){} renderTask=null; }
   return pdfDoc.getPage(pageNo).then(function(page){
+    if(seq!==renderSeq) return;
     var un=page.getViewport({scale:1});
     var availW=stage.clientWidth-28, availH=stage.clientHeight-28;
     fitScale=Math.min(availW/un.width, availH/un.height);
     var vp=page.getViewport({scale: fitScale*zoom});
     var dpr=canvasDpr(vp.width, vp.height);
-    view={w:vp.width, h:vp.height, dpr:dpr};
+    var W=Math.round(vp.width*dpr), H=Math.round(vp.height*dpr);
 
+    // 描いている間は、前の絵を新しい大きさに引き伸ばして見せる(真っ白にしない)
     sheet.style.width=vp.width+"px";
     sheet.style.height=vp.height+"px";
-    [pdfCv, inkCv].forEach(function(cv){
-      cv.width=Math.round(vp.width*dpr);
-      cv.height=Math.round(vp.height*dpr);
-      cv.style.width=vp.width+"px";
-      cv.style.height=vp.height+"px";
+    [pdfCv, inkCv].forEach(function(cv){ cv.style.width=vp.width+"px"; cv.style.height=vp.height+"px"; });
+    var was=shownZoom; shownZoom=zoom;
+    if(afterSize) afterSize(was);
+
+    if(!offCv) offCv=document.createElement("canvas");
+    offCv.width=W; offCv.height=H;
+    var offCtx=offCv.getContext("2d");
+    offCtx.setTransform(dpr,0,0,dpr,0,0);
+    var task=page.render({canvasContext:offCtx, viewport:vp});
+    renderTask=task;
+    return task.promise.then(function(){
+      if(renderTask===task) renderTask=null;
+      if(seq!==renderSeq) return;
+      view={w:vp.width, h:vp.height, dpr:dpr};
+      pdfCv.width=W; pdfCv.height=H;
+      pdfCtx.setTransform(1,0,0,1,0,0);
+      pdfCtx.drawImage(offCv, 0, 0);
+      inkCv.width=W; inkCv.height=H;
+      offCv.width=1; offCv.height=1;      // 裏のキャンバスの画素はすぐ手放す(iPad はキャンバスの合計に上限がある)
+      redraw();
     });
-    pdfCtx.setTransform(dpr,0,0,dpr,0,0);
-    return page.render({canvasContext:pdfCtx, viewport:vp}).promise;
-  }).then(redraw);
+  }).catch(function(e){
+    if(e && e.name==="RenderingCancelledException") return;   // 次の描き直しに替わった
+    throw e;
+  });
 }
 
 function updateNav(){
@@ -1969,15 +1996,14 @@ function applyZoom(z, cx, cy){
   z = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z));
   if(Math.abs(z-zoom) < 0.005){ updateZoomLbl(); return Promise.resolve(); }
 
-  var prev = zoom;
   zoom = z;
   if(cx == null){ cx = stage.clientWidth/2; cy = stage.clientHeight/2; }
+  updateZoomLbl();
 
-  return renderPage().then(function(){
-    var r = zoom/prev;
+  return renderPage(function(was){
+    var r = zoom/was;
     stage.scrollLeft = (stage.scrollLeft + cx) * r - cx;
     stage.scrollTop  = (stage.scrollTop  + cy) * r - cy;
-    updateZoomLbl();
   });
 }
 
@@ -2129,12 +2155,12 @@ function commitPinch(){
   var ratio = next/p.z;
   zoom = next;
 
-  renderPage().then(function(){
-    // 描き直すと紙の位置(margin:auto ぶん)が変わるので取り直して合わせる
+  updateZoomLbl();
+  renderPage(function(){
+    // 大きさを変えると紙の位置(margin:auto ぶん)が変わるので取り直して合わせる
     var r=stage.getBoundingClientRect();
     stage.scrollLeft = sheet.offsetLeft + p.px*ratio - (mx - r.left);
     stage.scrollTop  = sheet.offsetTop  + p.py*ratio - (my - r.top);
-    updateZoomLbl();
   });
 }
 

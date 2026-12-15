@@ -32,7 +32,7 @@ var PROP_FOLDER = 'ROOT_FOLDER_ID';
 
 // アプリの版。配布(clasp push / update-deployment)のたびに変える。
 // 開いたままの古い画面が、新しい版のサーバーと話しているのに気づけるようにする(loadPdf が返し、アプリが比べる)
-var APP_VERSION = '2026-12-14b';
+var APP_VERSION = '2026-12-15a';
 
 var FOLDER_MIME = 'application/vnd.google-apps.folder';
 var PDF_MIME    = 'application/pdf';
@@ -589,10 +589,10 @@ function doneAlready_(meta) {
     var m = String(meta.name).match(/^(\d{2}\.\d{2}\.\d{2}_(\d{2}-\d+-\d+)(?:\(\d+\))?_)/);
     if (!m || isWorkListName_(meta.name)) return null;
     var ym = doneMonthOf_(meta.name);
-    var yid = findChildFolder_(DONE_FOLDER_ID, ym.y + '年');
-    var mid = yid && findChildFolder_(yid, ym.m + '月');
+    var yid = findFolderCached_(DONE_FOLDER_ID, ym.y + '年');
+    var mid = yid && findFolderCached_(yid, ym.m + '月');
     if (!mid) return null;
-    var folders = [mid], sid = findChildFolder_(mid, doneSizeName_(meta));
+    var folders = [mid], sid = findFolderCached_(mid, doneSizeName_(meta));
     if (sid) folders.push(sid);
     var res = Drive.Files.list({
       q: '(' + folders.map(function (id) { return "'" + id + "' in parents"; }).join(' or ') +
@@ -1084,6 +1084,20 @@ function cachedChildFolder_(parentId, name) {
   id = childFolder_(parentId, name);
   if (!before) cache.remove('checkedFolders');   // 新しく作ったら、覚えたフォルダの並びを捨てる
   cache.put(key, id, 6 * 60 * 60);
+  return id;
+}
+
+/**
+ * 子フォルダの ID(無ければ '')。作らない。見つけたものは6時間、無かったことは10分覚える。
+ * 指図書を開くたびに ◆チェック完了 の年・月・サイズのフォルダを DriveApp で探していて、開くのが遅くなっていた(12/15)
+ */
+function findFolderCached_(parentId, name) {
+  if (!parentId) return '';
+  var cache = CacheService.getScriptCache(), key = 'ffolder:' + parentId + '/' + name;
+  var hit = cache.get(key);
+  if (hit !== null) return hit === '-' ? '' : hit;
+  var id = findChildFolder_(parentId, name);
+  cache.put(key, id || '-', id ? 6 * 60 * 60 : 10 * 60);
   return id;
 }
 
