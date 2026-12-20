@@ -726,6 +726,15 @@ function sortOne_(file, sizeFolders, doneNames, result) {
 
   var newName = copyName_(prefix, to);
 
+  // 作る直前に、チェック完了にもう同じ指図書が無いかを名前の頭で直接確かめる(まとめて読んだ一覧の取りこぼしに備える)
+  var had = doneAlready_({ name: newName, parents: [dest.id] });
+  if (had) {
+    console.log('もうチェック完了にあるのでコピーしない: ' + had.name + '(' + had.at + ')');
+    doneNames.push(newName);
+    result.済み++;
+    return 'done-already';
+  }
+
   var copy = DriveApp.getFolderById(dest.id).createFile(file.getBlob().setName(newName));
 
   // 得意先コードと数量などをファイルの説明に残す。あとでマスタの会社名が
@@ -1758,14 +1767,17 @@ function listPdfMetaIn_(folderIds) {
     }).join(' or ');
     var token = null;
     do {
-      var res = Drive.Files.list({
+      // 共有ドライブの中だけを探す(corpora=drive)。指定しないと、たまに一部しか返らないことがあり、
+      // チェック完了したものが見えずにもう一度コピーしていた(26-61151-0(1) など 12/19、26-30689-0(1) 11/26)
+      var res = Drive.Files.list(withSavedScope_({
         q: '(' + parents + ") and mimeType = 'application/pdf' and trashed = false",
         pageSize: 1000,
         pageToken: token || undefined,
-        fields: 'nextPageToken,files(id,name,md5Checksum,modifiedTime,createdTime,properties,description,parents)',
+        fields: 'nextPageToken,incompleteSearch,files(id,name,md5Checksum,modifiedTime,createdTime,properties,description,parents)',
         supportsAllDrives: true,
         includeItemsFromAllDrives: true
-      });
+      }));
+      if (res.incompleteSearch) console.warn('Drive の一覧が途中まで(incompleteSearch)');
       out = out.concat(res.files || []);
       token = res.nextPageToken;
     } while (token);

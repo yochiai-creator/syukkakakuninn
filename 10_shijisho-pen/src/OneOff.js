@@ -51,7 +51,12 @@ var TRASH_DUPS = [
   { id: '1sxUOxTDuNnTHkWsmagY4XV3vAyjI1JcF', name: '26.12.16_26-70496-0_(株)TOKAI 中遠支店.pdf' },
   // 続けて2回チェック完了された2つ目(12/15 頼まれて)
   { id: '1sOQW57bVQVzNAibTzXyI1oTF3aqGjJ8L', name: '26.12.16_26-20429-0_倉敷ガス工業_2.pdf' },
-  { id: '1YNZPGRlKaTUhUbTHPTDKIr7horo1g_7M', name: '26.12.15_26-11172-0(1)_全農広島三原燃料基地_2.pdf' }
+  { id: '1YNZPGRlKaTUhUbTHPTDKIr7horo1g_7M', name: '26.12.15_26-11172-0(1)_全農広島三原燃料基地_2.pdf' },
+  // 12/17 にチェック完了したのに、12/19 の振り分けがもう一度コピーしたもの(書き込みなし)
+  { id: '1JUXUh-giVp2Q1dgyjQR0w72AJmf1FNnv', name: '26.12.21_26-61151-0(1)_HE南九州 熊本.pdf' },
+  { id: '1xKLiiNY5P8NqU0cBEW2mXxh3rmiadD1C', name: '26.12.21_26-61152-0(1)_HE南九州 熊本.pdf' },
+  { id: '1Mb9Q2KqOryX_MS2s9DM8vJRWwe9zylGF', name: '26.12.21_26-30871-0(1)_関彰商事 下館.pdf' },
+  { id: '1iUxwUGFD7B1KHqG0lmMhwNHbzz11xlFA', name: '26.12.21_26-70549-0(1)_サイサン 磐田.pdf' }
 ];
 function trashDups_(props) {
   TRASH_DUPS.forEach(function (x) {

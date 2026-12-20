@@ -586,7 +586,7 @@ function loadPdf(fileId) {
  */
 function doneAlready_(meta) {
   try {
-    var m = String(meta.name).match(/^(\d{2}\.\d{2}\.\d{2}_(\d{2}-\d+-\d+)(?:\(\d+\))?_)/);
+    var m = String(meta.name).match(/^((\d{2}\.\d{2}\.\d{2})_(\d{2}-\d+-\d+)(?:\(\d+\))?_)/);
     if (!m || isWorkListName_(meta.name)) return null;
     var ym = doneMonthOf_(meta.name);
     var yid = findFolderCached_(DONE_FOLDER_ID, ym.y + '年');
@@ -594,12 +594,14 @@ function doneAlready_(meta) {
     if (!mid) return null;
     var folders = [mid], sid = findFolderCached_(mid, doneSizeName_(meta));
     if (sid) folders.push(sid);
-    var res = Drive.Files.list({
+    // name contains は名前の頭からしか当たらない(途中の「26-61151-0」では当たらず、ずっと見つけられていなかった)。
+    // 頭の「26.12.21_26-61151-0」で探す。共有ドライブの中だけを探す(全体を探すと取りこぼすことがある)
+    var res = Drive.Files.list(withSavedScope_({
       q: '(' + folders.map(function (id) { return "'" + id + "' in parents"; }).join(' or ') +
-         ") and trashed = false and name contains '" + q_(m[2]) + "'",
+         ") and trashed = false and name contains '" + q_(m[2] + '_' + m[3]) + "'",
       fields: 'files(id,name,createdTime)', pageSize: 50,
       supportsAllDrives: true, includeItemsFromAllDrives: true
-    });
+    }));
     var hit = (res.files || []).filter(function (f) { return f.name.indexOf(m[1]) === 0; })[0];
     if (!hit) return null;
     var tz = Session.getScriptTimeZone() || 'Asia/Tokyo';
