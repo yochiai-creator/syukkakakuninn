@@ -1615,7 +1615,41 @@ function saveGroup(mode, pick){
      書き込みに近い行(上下に半行くらいまで)の依頼No. を前の版で探し、訂正版で同じ依頼No. の
      行へ、上下のずれだけ動かす。訂正版に無い行の書き込みは写さない。
      どの行にも近くない書き込み(見出しの印など)は、同じページの同じ場所へ。 */
-var carryPending=false;
+var carryPending=false, carryAdded=null;
+/* 訂正版で増えた行。開いている一覧表のページごとの {no, page, y}(赤く囲む。PDF には焼き込まない) */
+var addedRows=[];
+function addedText(rows){
+  if(!rows.length) return "";
+  var nos=rows.map(function(x){ return x.no; });
+  return "追加された行 " + nos.length + " 件(" + nos.slice(0,3).join("・") + (nos.length>3 ? " ほか" : "") +
+         ")はまだチェックしていません。赤く囲んだ行です";
+}
+/* 開いたPDFの中で、増えた行(依頼No.)の位置を探して赤く囲む */
+function showAddedRows(nos){
+  addedRows=[];
+  if(!nos || !nos.length) return Promise.resolve([]);
+  var want={}; nos.forEach(function(n){ want[n]=true; });
+  return rowAnchors(srcBytes.slice()).then(function(a){
+    addedRows=a.rows.filter(function(x){ return want[x.no]; });
+    redraw();
+    return addedRows;
+  }).catch(function(){ return []; });
+}
+function paintAddedRows(ctx, W, H){
+  var rows=addedRows.filter(function(x){ return x.page===pageNo; });
+  if(!rows.length) return;
+  var h=H*0.016, fs=H*0.0095;
+  ctx.save();
+  rows.forEach(function(x){
+    var y=x.y*H - h/2;
+    ctx.fillStyle="rgba(220,30,30,.10)"; ctx.fillRect(W*0.02, y, W*0.96, h);
+    ctx.strokeStyle="#d21e1e"; ctx.lineWidth=Math.max(1.5, H*0.0016); ctx.strokeRect(W*0.02, y, W*0.96, h);
+    ctx.font="bold "+fs+"px -apple-system, 'Hiragino Sans', 'Noto Sans JP', sans-serif";
+    ctx.fillStyle="#d21e1e"; ctx.textBaseline="middle"; ctx.textAlign="right";
+    ctx.fillText("追加", W*0.0195, x.y*H);
+  });
+  ctx.restore();
+}
 function openCarry(res){
   var c=res.carry;
   var plain={id:res.id, name:res.name, data:res.data};
@@ -1627,12 +1661,18 @@ function openCarry(res){
   toast("一覧表の訂正版です。前の版の書き込みを写しています…");
   Promise.all([rowAnchors(b64ToBytes(res.data)), rowAnchors(b64ToBytes(c.base))]).then(function(a){
     var r=carryMarks(c.marks||{}, a[1], a[0]);
-    var note="一覧表の訂正版です。前の版("+(c.state||"")+")の書き込み "+r.moved+r.kept+" 件を写しました"+
+    // 訂正版で増えた行(前の版に無い依頼No.)。まだ誰もチェックしていないので、知らせて赤く囲む
+    var had={}; a[1].rows.forEach(function(x){ had[x.no]=true; });
+    var added=a[0].rows.filter(function(x){ return !had[x.no]; });
+    var note="一覧表の訂正版です。前の版("+(c.state||"")+")の書き込み "+(r.moved+r.kept)+" 件を写しました"+
              (r.dropped ? "。訂正版に無い行の "+r.dropped+" 件は写していません" : "");
     plain.marks=r.marks;       // pages を付けないので、ページ数が違っても使う
+    plain.added=added.map(function(x){ return x.no; });
+    plain.addedNote=addedText(added);
     plain.after=function(){
       baseSource="file";       // 書き込む前のPDFは訂正版そのもの(棚にはまだ無い)
       carryPending=true;
+      carryAdded=plain.added;  // 写し済みにする保存で、増えた行をサーバーに覚えてもらう
       if(r.moved+r.kept){ setDirty(true); save("overwrite"); }
     };
     mountPdf(plain, note);
@@ -1812,7 +1852,7 @@ function mountPdf(res, note){
   workInput={};                                  // 別のファイルで入れた(保存していない)作業量は持ち越さない
   if(res.work) workInput[res.id]=res.work;      // 上書き保存のときに入れた作業量
   grp=null;
-  carryPending=false;
+  carryPending=false; carryAdded=null; addedRows=[];
   srcBytes=b64ToBytes(res.data);
   marks={}; pageNo=1; setDirty(false); penSeen=false; zoom=1;
   clearPhotos();
@@ -1842,6 +1882,13 @@ function mountPdf(res, note){
     markCurrent();
     toast(note || (restored ? curFile.name + "(前回の書き込みを直せます)" : curFile.name));
     if(res.after) res.after();
+    // 一覧表の訂正版で増えた行を赤く囲む(写したとき・あとで開き直したとき)
+    var addNos = res.added || (res.addedRows ? String(res.addedRows).split(",").filter(Boolean) : null);
+    if(addNos && addNos.length){
+      showAddedRows(addNos).then(function(rows){
+        if(rows.length) setTimeout(function(){ toast(res.addedNote || addedText(rows)); }, note ? 2600 : 0);
+      });
+    }
     restoreKeptPhotos();
     if(res.done) warnDone([{label:"", done:res.done}]);
     else if(res.savedAt) offerDraft();     // 訂正版のつなぎ・一覧表の写し(savedAt なし)は、そのまま保存する流れなので聞かない
@@ -2351,6 +2398,7 @@ var redrawCount=0, inkNudge=false;
 function redraw(){
   inkCtx.setTransform(view.dpr,0,0,view.dpr,0,0);
   inkCtx.clearRect(0,0,view.w,view.h);
+  paintAddedRows(inkCtx, view.w, view.h);
   var list=marks[pageNo]||[];
   for(var i=0;i<list.length;i++) paint(inkCtx, list[i], view.w, view.h, 1);
   var wt=coverWorkText(pageNo);
@@ -2824,7 +2872,7 @@ function save(mode){
     var req={fileId: curFile.id, data: bytesToB64(bytes), mode: mode, pages: pageCount};
     // 一覧表はチェック完了でも書き込みを送る(訂正版に写せるよう、完了したものにも残す)
     var wl=parseSortName(curFile.name); wl=!!(wl && wl.list);
-    if(carryPending) req.carry=true;
+    if(carryPending){ req.carry=true; if(carryAdded) req.addedRows=carryAdded.join(","); }
     if(mode==="done" && !wl) req.work=workInput[curFile.id] || {};    // 入れていなければ全部 0
     if(mode==="overwrite" && !wl && workInput[curFile.id]) req.work=workInput[curFile.id];   // 途中保存にも残す
     if(mode!=="done" || wl){

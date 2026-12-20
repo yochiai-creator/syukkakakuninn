@@ -32,7 +32,7 @@ var PROP_FOLDER = 'ROOT_FOLDER_ID';
 
 // アプリの版。配布(clasp push / update-deployment)のたびに変える。
 // 開いたままの古い画面が、新しい版のサーバーと話しているのに気づけるようにする(loadPdf が返し、アプリが比べる)
-var APP_VERSION = '2026-12-15b';
+var APP_VERSION = '2026-12-21a';
 
 var FOLDER_MIME = 'application/vnd.google-apps.folder';
 var PDF_MIME    = 'application/pdf';
@@ -563,6 +563,7 @@ function loadPdf(fileId) {
       photos: shelf.photos,       // 途中保存のときに撮ってあった現品の写真(JPEG base64)
       work: work,
       savedAt: meta.modifiedTime, // アプリの下書き(端末に控えた未保存の書き込み)がこれより古ければ使わない
+      addedRows: addedRowsOf_(meta),  // 一覧表の訂正版で増えた行(アプリが赤く囲む)
       ver: APP_VERSION,
       done: doneAlready_(meta)    // もうチェック完了にあれば知らせる(二重のチェックを防ぐ)
     };
@@ -574,9 +575,16 @@ function loadPdf(fileId) {
     data: Utilities.base64Encode(DriveApp.getFileById(fileId).getBlob().getBytes()),
     work: work,
     savedAt: meta.modifiedTime,
+    addedRows: addedRowsOf_(meta),
     ver: APP_VERSION,
     done: doneAlready_(meta)
   };
+}
+
+/** 一覧表の訂正版で増えた行の依頼No.(説明欄の 追加行:)。無ければ '' */
+function addedRowsOf_(meta) {
+  if (!isWorkListName_(meta.name)) return '';
+  return readInfo_(meta.description)[WL_ADDED] || '';
 }
 
 /**
@@ -885,7 +893,7 @@ function savePdf(req) {
     if (updated.md5Checksum && updated.md5Checksum !== md5) {
       putShelfMarks_(req.fileId, req.marks, updated.md5Checksum, got.marks, req.photos);   // 念のため合わせる
     }
-    if (req.carry) afterWorkListCarry_(req.fileId);    // 一覧表の訂正版にチェックを写した
+    if (req.carry) afterWorkListCarry_(req.fileId, req.addedRows);    // 一覧表の訂正版にチェックを写した
     return {
       id: updated.id,
       name: original.name,

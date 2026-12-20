@@ -226,6 +226,7 @@ function subFolderIds_(parentId) {
 
 // 訂正版の一覧表の説明欄。前の版の ID・状態(途中保存/完了)、チェックを写したら 写し:済
 var WL_PREV = '前の一覧表', WL_PREV_STATE = '前の一覧表の状態', WL_CARRIED = '写し';
+var WL_ADDED = '追加行';   // 訂正版で増えた行の依頼No.(写したときにアプリが調べる。開くたびに赤く囲む)
 
 /** その日のチェック完了した一覧表(◆チェック完了/<年>/<月>/作業指示一覧表) */
 function doneWorkLists_(key) {
@@ -261,11 +262,13 @@ function workListCarry_(meta) {
  * 訂正版にチェックを写して保存したあと(上書き保存)。写し:済 を付け、
  * 途中保存の前の版はゴミ箱へ(チェック完了した前の版は、訂正版をチェック完了したときに置き換える)
  */
-function afterWorkListCarry_(fileId) {
+function afterWorkListCarry_(fileId, addedRows) {
   var meta = Drive.Files.get(fileId, { supportsAllDrives: true, fields: 'id,description' });
   var info = readInfo_(meta.description);
   if (!info[WL_PREV] || info[WL_CARRIED]) return;
   var desc = (meta.description || '') + '\n' + WL_CARRIED + ':済';
+  var added = String(addedRows || '').split(',').filter(function (x) { return /^\d{2}-\d{4,6}-\d+-\d+$/.test(x); });
+  if (added.length) desc += '\n' + WL_ADDED + ':' + added.slice(0, 60).join(',');
   Drive.Files.update({ description: desc }, fileId, null, { supportsAllDrives: true });
   if (info[WL_PREV_STATE] === '途中保存') trashWorkList_(info[WL_PREV]);
 }
