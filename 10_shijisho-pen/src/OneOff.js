@@ -154,12 +154,17 @@ function restoreWorkLists_(props) {
 var FIX_INFO = [
   { id: '1Fl1Umxbo8FsB6P3mi3KDJPZCY5vDhxZf', name: '26.12.16_26-70495-0(3)_(株)TOKAI.pdf', info: { '数量': '72' } },
   { id: '1FarBbBg835Ot-EuP6vCzWlYoyynRUyqh', name: '26.12.16_26-70495-0(4)_(株)TOKAI 中遠支店.pdf',
-    info: { '容器No': 'HEP94374~HEP94444' } }
+    info: { '容器No': 'HEP94374~HEP94444' } },
+  // 1本(HEP85235)なのに容器No. を HEP85235~HEP85236 と読んでいた(12/21)
+  { id: '1Wy-U9JElM0fInR4hP5PhWSv5p4RnZtOf', name: '26.12.23_26-30894-0(7)_トーエル 厚木.pdf',
+    info: { '容器No': 'HEP85235~HEP85235' } }
 ];
 function fixInfo_(props) {
-  if (props.getProperty('FIX_INFO_70495')) return;
   var out = [];
   FIX_INFO.forEach(function (x) {
+    if (props.getProperty('FIX_INFO_70495') && /70495/.test(x.name)) return;   // 12/14 に済んだもの
+    if (props.getProperty('FIX_INFO_' + x.id)) return;
+    props.setProperty('FIX_INFO_' + x.id, new Date().toISOString());
     var meta = Drive.Files.get(x.id, { supportsAllDrives: true, fields: 'name,description,trashed' });
     if (meta.trashed || meta.name !== x.name) { out.push(x.name + ' 見送り'); return; }
     var inf = readInfo_(meta.description);
@@ -167,7 +172,7 @@ function fixInfo_(props) {
     Drive.Files.update({ description: writeInfo_(inf) }, x.id, null, { supportsAllDrives: true });
     out.push(x.name + ' 直した');
   });
-  props.setProperty('FIX_INFO_70495', new Date().toISOString() + ' ' + out.join(', '));
+  if (out.length) console.log('説明欄を直した: ' + out.join(', '));
 }
 
 /**
