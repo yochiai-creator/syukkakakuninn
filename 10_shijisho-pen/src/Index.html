@@ -193,6 +193,7 @@
   .row.tr .meta{display:block; margin-top:2px; font-size:13px; font-weight:400; color:#4a4d54;
     font-variant-numeric:tabular-nums; word-break:normal;}
   .row.tr .meta .odd{color:#b3261e; font-weight:700;}
+  .row.tr .meta.hand{color:#8a4b00; font-weight:700;}
 
   .row.tr.wlist .no, .row.tr.wlist .to{font-weight:700; color:#0b4f6c;}
   .st{display:inline-block; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600;
@@ -1124,6 +1125,12 @@ function dayFileRow(f){
   var to=document.createElement("span"); to.className="to"; to.textContent=p.to;
   if(p.sub){ var sb=document.createElement("span"); sb.className="sub"; sb.textContent=p.sub; to.appendChild(sb); }
   if(f.rev){ var rv=document.createElement("span"); rv.className="sub"; rv.appendChild(revTag(f.rev)); to.appendChild(rv); }
+  if(f.hand){
+    // 出荷希望日が手書きで書き直されていた(自動仕分けが AI で読んで、その日付で振り分けた)。原本で確かめてもらう
+    var hd=document.createElement("span"); hd.className="meta hand";
+    hd.textContent="手書きの出荷日 "+f.hand+"(AIで読んだ。原本で確かめて)";
+    to.appendChild(hd);
+  }
   if(!p.list && (f.range || f.qty)){
     // 容器No. と本数(振り分けで読んだもの)。HEP69901〜HEP69908 · 8本
     var mt=document.createElement("span"); mt.className="meta";

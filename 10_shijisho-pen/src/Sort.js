@@ -746,6 +746,7 @@ function sortOne_(file, sizeFolders, doneNames, result) {
     var sp = Drive.Files.get(file.getId(), { supportsAllDrives: true, fields: 'properties' }).properties || {};
     if (sp.penQty) info[INFO_QTY] = String(Number(sp.penQty));
     if (sp.penRange) info[INFO_RANGE] = sp.penRange;
+    if (sp.penHandDate) info[INFO_HAND] = sp.penHandDate;
   } catch (eP) { /* 読めなければ自分で読んだもの */ }
   if (code) info[INFO_CODE] = code;
   info[INFO_SIZE] = size ? sizeLabel_(size) : OTHER_FOLDER;   // 振り分けで決めたサイズ。チェック完了の仕分けに使う
@@ -793,7 +794,8 @@ function copyName_(prefix, to) {
  */
 var INFO_CODE = '得意先コード', INFO_QTY = '数量', INFO_RANGE = '容器No',
     INFO_TIME = '時間指定', INFO_ITEM = '品名', INFO_SIZE = '容器サイズ',
-    INFO_DEST = '出荷先の読み';     // OCR で読んだ出荷先(似たコードの見分けに使う)
+    INFO_DEST = '出荷先の読み',     // OCR で読んだ出荷先(似たコードの見分けに使う)
+    INFO_HAND = '手書きの出荷日';    // 自動仕分けが AI で読んだ、手書きで書き直された出荷日(「12/23(印字 12/15)」)
 // 訂正版のとき: 前の版のファイル ID・出荷日・状態(未/途中保存/完了)、
 // アプリで前の版のページをつないだら 結合:済
 var INFO_PREV = '前の版', INFO_PREV_DATE = '前の版の出荷日', INFO_PREV_STATE = '前の版の状態',
@@ -806,7 +808,7 @@ var INFO_TOUCHUP = 'タッチアップ', INFO_NEJI = 'ネジ山修正', INFO_PNU
     INFO_DONE_AT = 'チェック完了日時';
 var INFO_WORK_NUM_KEYS = [INFO_TOUCHUP, INFO_NEJI, INFO_PNURI, INFO_OFFLINE];
 var INFO_WORK_KEYS = INFO_WORK_NUM_KEYS.concat([INFO_EXTRA, INFO_EXTRA_QTY, INFO_DONE_AT]);
-var INFO_KEYS = [INFO_CODE, INFO_QTY, INFO_RANGE, INFO_TIME, INFO_ITEM, INFO_SIZE, INFO_DEST,
+var INFO_KEYS = [INFO_CODE, INFO_QTY, INFO_RANGE, INFO_TIME, INFO_ITEM, INFO_SIZE, INFO_DEST, INFO_HAND,
                  INFO_PREV, INFO_PREV_DATE, INFO_PREV_STATE, INFO_MERGED].concat(INFO_WORK_KEYS);
 
 function readInfo_(desc) {

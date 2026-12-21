@@ -32,7 +32,7 @@ var PROP_FOLDER = 'ROOT_FOLDER_ID';
 
 // アプリの版。配布(clasp push / update-deployment)のたびに変える。
 // 開いたままの古い画面が、新しい版のサーバーと話しているのに気づけるようにする(loadPdf が返し、アプリが比べる)
-var APP_VERSION = '2026-12-21a';
+var APP_VERSION = '2026-12-21b';
 
 var FOLDER_MIME = 'application/vnd.google-apps.folder';
 var PDF_MIME    = 'application/pdf';
@@ -73,7 +73,8 @@ function fileInfo_(f) {
     savedAt: isSaved_(f) ? (f.properties[SAVED_AT_PROP] || f.modifiedTime) : '',
     rev: readInfo_(f.description)[INFO_PREV_DATE] || '',    // 訂正版なら前の版の出荷日
     qty: readInfo_(f.description)[INFO_QTY] || '',          // 日にちの一覧に出す本数と容器No.
-    range: readInfo_(f.description)[INFO_RANGE] || ''
+    range: readInfo_(f.description)[INFO_RANGE] || '',
+    hand: readInfo_(f.description)[INFO_HAND] || ''          // 手書きで書き直された出荷日(AI で読んだ)
   };
 }
 
