@@ -1624,6 +1624,43 @@ function saveGroup(mode, pick){
      行へ、上下のずれだけ動かす。訂正版に無い行の書き込みは写さない。
      どの行にも近くない書き込み(見出しの印など)は、同じページの同じ場所へ。 */
 var carryPending=false, carryAdded=null;
+/* 作業指示一覧表を開いたら、もうチェック完了した指図書の行の確認欄に自動でチェックを入れる。
+   位置は人が入れたチェックに合わせる(12/18 の一覧表で、確認欄の x は 0.955〜0.962、行の中心から 0.004 ほど下)。
+   入れるだけで「未保存」にはしない(閉じても聞かない。開くたびにまた入る)。上書き・チェック完了で一緒に保存される */
+var AUTO_CHECK_X=0.958, AUTO_CHECK_DY=0.004, AUTO_CHECK_TOL=0.012;
+function markCenter(m){
+  if(typeof m.x==="number" && typeof m.y==="number") return {x:m.x, y:m.y};
+  if(m.pts && m.pts.length){
+    var sx=0, sy=0; m.pts.forEach(function(q){ sx+=q.x; sy+=q.y; });
+    return {x:sx/m.pts.length, y:sy/m.pts.length};
+  }
+  return null;
+}
+function autoCheckDone(){
+  var p=curFile && parseSortName(curFile.name);
+  if(!p || !p.list || grp) return;
+  var fid=curFile.id;
+  google.script.run.withSuccessHandler(function(nos){
+    if(!curFile || curFile.id!==fid || grp || !nos || !nos.length) return;
+    var want={}; nos.forEach(function(n){ want[n]=true; });
+    rowAnchors(srcBytes.slice()).then(function(a){
+      if(!curFile || curFile.id!==fid || grp) return;
+      var n=0;
+      a.rows.forEach(function(r){
+        if(!want[r.no]) return;
+        var y=r.y+AUTO_CHECK_DY;
+        var had=(marks[r.page]||[]).some(function(m){
+          var c=markCenter(m); return c && c.x>0.9 && Math.abs(c.y-y)<AUTO_CHECK_TOL;
+        });
+        if(had) return;
+        (marks[r.page]=marks[r.page]||[]).push({type:"check", color:"#d32f2f", size:2.2, rel:0.0027778,
+                                                x:AUTO_CHECK_X, y:y, by:"auto"});
+        n++;
+      });
+      if(n){ redraw(); toast("チェック完了した指図書 "+n+" 件の行に、自動でチェックを入れました"); }
+    }).catch(function(){});
+  }).withFailureHandler(function(){}).doneOrdersFor(p.key);
+}
 /* 訂正版で増えた行。開いている一覧表のページごとの {no, page, y}(赤く囲む。PDF には焼き込まない) */
 var addedRows=[];
 function addedText(rows){
@@ -1892,6 +1929,7 @@ function mountPdf(res, note){
     markCurrent();
     toast(note || (restored ? curFile.name + "(前回の書き込みを直せます)" : curFile.name));
     if(res.after) res.after();
+    autoCheckDone();
     // 一覧表の訂正版で増えた行を赤く囲む(写したとき・あとで開き直したとき)
     var addNos = res.added || (res.addedRows ? String(res.addedRows).split(",").filter(Boolean) : null);
     if(addNos && addNos.length){

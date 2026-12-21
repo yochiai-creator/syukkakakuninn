@@ -32,7 +32,7 @@ var PROP_FOLDER = 'ROOT_FOLDER_ID';
 
 // アプリの版。配布(clasp push / update-deployment)のたびに変える。
 // 開いたままの古い画面が、新しい版のサーバーと話しているのに気づけるようにする(loadPdf が返し、アプリが比べる)
-var APP_VERSION = '2026-12-21c';
+var APP_VERSION = '2026-12-21d';
 
 var FOLDER_MIME = 'application/vnd.google-apps.folder';
 var PDF_MIME    = 'application/pdf';
@@ -202,6 +202,40 @@ function listFolder(folderId) {
     files: files
     // 途中保存の数は savedCount() で別に取る(一覧を先に出すため)
   };
+}
+
+/**
+ * その出荷日の指図書のうち、もうチェック完了しているものの依頼No.(一覧表の書き方「26-70499-0-4」)。
+ * アプリが作業指示一覧表を開いたとき、その行の確認欄に自動でチェックを入れるのに使う。
+ * @param {string} dayKey '26.12.18'
+ */
+function doneOrdersFor(dayKey) {
+  if (!/^\d{2}\.\d{2}\.\d{2}$/.test(String(dayKey))) return [];
+  var ym = doneMonthOf_(dayKey + '_');
+  var yid = findFolderCached_(DONE_FOLDER_ID, ym.y + '年');
+  var mid = yid && findFolderCached_(yid, ym.m + '月');
+  if (!mid) return [];
+  var ids = [mid];
+  var res = Drive.Files.list(withSavedScope_({
+    q: "'" + mid + "' in parents and mimeType = '" + FOLDER_MIME + "' and trashed = false",
+    fields: 'files(id)', pageSize: 100, supportsAllDrives: true, includeItemsFromAllDrives: true
+  }));
+  (res.files || []).forEach(function (f) { ids.push(f.id); });
+  var out = {}, token = null;
+  do {
+    var r = Drive.Files.list(withSavedScope_({
+      q: '(' + ids.map(function (id) { return "'" + id + "' in parents"; }).join(' or ') + ") and trashed = false" +
+         " and name contains '" + q_(dayKey + '_') + "'",
+      fields: 'nextPageToken,files(name)', pageSize: 1000, pageToken: token || undefined,
+      supportsAllDrives: true, includeItemsFromAllDrives: true
+    }));
+    (r.files || []).forEach(function (f) {
+      var m = String(f.name).match(/^(\d{2}\.\d{2}\.\d{2})_(\d{2}-\d+-\d+)(?:\((\d+)\))?_/);
+      if (m && m[1] === dayKey) out[m[2] + '-' + Number(m[3] || 1)] = true;
+    });
+    token = r.nextPageToken;
+  } while (token);
+  return Object.keys(out);
 }
 
 /** 途中保存の総数。一覧と並べて呼ばれ、届いたら一番上に出す */
