@@ -1462,6 +1462,7 @@ function doOpenGroup(files){
       carryPending=false;
       srcBytes=bytes;
       marks=all; pageNo=1; setDirty(false); penSeen=false; zoom=1;
+      addedRows=[];                    // 前に開いていた一覧表の「追加」の囲みを持ち越さない
       clearPhotos();
       baseSource="file";
       return pdfjsLib.getDocument({data: bytes.slice()}).promise;
@@ -1636,7 +1637,9 @@ function showAddedRows(nos){
   addedRows=[];
   if(!nos || !nos.length) return Promise.resolve([]);
   var want={}; nos.forEach(function(n){ want[n]=true; });
+  var fid=curFile && curFile.id;
   return rowAnchors(srcBytes.slice()).then(function(a){
+    if(!curFile || curFile.id!==fid || grp) return [];     // 調べている間に別のファイルを開いた
     addedRows=a.rows.filter(function(x){ return want[x.no]; });
     redraw();
     return addedRows;
@@ -2928,6 +2931,7 @@ function save(mode){
 /* チェック完了で元ファイルが消えるため、開いている状態も閉じる */
 function closeFile(){
   curFile=null; grp=null; pdfDoc=null; srcBytes=null; workInput={}; updateWorkBtn();
+  addedRows=[];
   marks={}; pageNo=1; pageCount=0; zoom=1; setDirty(false);
   sheet.hidden=true; hint.hidden=false;
   ["prev","next","undo","clear","saveOver","saveCopy","saveDone","zoomIn","zoomOut","zoomLbl","photo","workBtn","closeBtn"].forEach(function(id){
