@@ -1877,30 +1877,58 @@ function moveOverdueCopies_() {
   var tz    = Session.getScriptTimeZone() || 'Asia/Tokyo';
   var today = Number(Utilities.formatDate(new Date(), tz, 'yyyyMMdd'));
 
-  var dest  = overdueFolder_();
+  var destId = overdueFolderId_();
   var index = buildSizeIndex_(SORT_DEST_ROOT_ID);
   var otherId = findChildFolder_(SORT_DEST_ROOT_ID, OTHER_FOLDER);
   if (otherId) index = Object.assign({ other: { id: otherId, path: OTHER_FOLDER } }, index);
 
-  var moved = [];
+  var moved = [], trashed = [];
+  var where = {};
+  Object.keys(index).forEach(function (kg) { where[index[kg].id] = { kg: kg, path: index[kg].path }; });
+  where[destId] = { kg: '', path: '要確認/出荷日超過' };
 
-  Object.keys(index).forEach(function (kg) {
-    var it = DriveApp.getFolderById(index[kg].id).getFiles();
-    while (it.hasNext()) {
-      var f = it.next(), name = f.getName();
+  listPdfMetaIn_(Object.keys(where)).forEach(function (f) {
+    var pl = where[(f.parents || []).filter(function (p) { return where[p]; })[0]];
+    if (!pl) return;
 
-      // 振り分けが付けた名前は 26.09.25_… の形。違うものは触らない。
-      var m = name.match(/^(\d{2}\.\d{2}\.\d{2})_/);
-      if (!m) continue;
+    // 振り分けが付けた名前は 26.09.25_… の形。違うものは触らない。
+    var m = f.name.match(/^(\d{2}\.\d{2}\.\d{2})_/);
+    if (!m || isWorkListName_(f.name)) return;
+    if (shipDateNum_(m[1]) >= today) return;   // 当日ぶんは残す
 
-      if (shipDateNum_(m[1]) >= today) continue;   // 当日ぶんは残す
+    var inOverdue = !pl.kg;
+    var kg = inOverdue ? sizeOfInfo_(readInfo_(f.description)) : pl.kg;
 
-      f.moveTo(dest);
-      moved.push(index[kg].path + '/' + name);
+    // 紙でチェックしているサイズ(20Ｋ など)は、出荷日を過ぎたら超過へ移さずに消す。
+    // アプリで書き込んだもの(途中保存)は消さずに超過へ。
+    if (paperSize_(kg) && !isSaved_(f)) {
+      Drive.Files.update({ trashed: true }, f.id, null, { supportsAllDrives: true });
+      trashed.push(pl.path + '/' + f.name);
+      return;
     }
+    if (inOverdue) return;
+    DriveApp.getFileById(f.id).moveTo(DriveApp.getFolderById(destId));
+    moved.push(pl.path + '/' + f.name);
   });
 
-  return { 件数: moved.length, 一覧: moved };
+  return { 件数: moved.length, 一覧: moved, 紙チェックで消した: trashed.length };
+}
+
+// アプリでチェックするサイズ。これ以外の容器サイズ(20Ｋ・10Ｋ・バルクなど)は紙でチェックしている(12/22)。
+// その他(サイズが読めないもの)は、どちらか分からないので消さずに超過へ移す。
+var SORT_APP_KG = [50, 30];
+function paperSize_(kg) {
+  if (kg === 'other' || kg === '' || kg === null || kg === undefined) return false;
+  var n = Number(kg);
+  if (!n) return false;
+  return SORT_APP_KG.indexOf(n) < 0;
+}
+/** 説明に残したサイズ。'50' → 50、'バルク' → BULK_KG、その他・無しは '' */
+function sizeOfInfo_(info) {
+  var s = info[INFO_SIZE];
+  if (!s) return '';
+  if (s === BULK_FOLDER) return BULK_KG;
+  return Number(s) || '';
 }
 
 /**

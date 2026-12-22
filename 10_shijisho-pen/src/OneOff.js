@@ -56,7 +56,16 @@ var TRASH_DUPS = [
   { id: '1JUXUh-giVp2Q1dgyjQR0w72AJmf1FNnv', name: '26.12.21_26-61151-0(1)_HE南九州 熊本.pdf' },
   { id: '1xKLiiNY5P8NqU0cBEW2mXxh3rmiadD1C', name: '26.12.21_26-61152-0(1)_HE南九州 熊本.pdf' },
   { id: '1Mb9Q2KqOryX_MS2s9DM8vJRWwe9zylGF', name: '26.12.21_26-30871-0(1)_関彰商事 下館.pdf' },
-  { id: '1iUxwUGFD7B1KHqG0lmMhwNHbzz11xlFA', name: '26.12.21_26-70549-0(1)_サイサン 磐田.pdf' }
+  { id: '1iUxwUGFD7B1KHqG0lmMhwNHbzz11xlFA', name: '26.12.21_26-70549-0(1)_サイサン 磐田.pdf' },
+  // 要確認に残っていたもの(12/22 見て消してと頼まれた)
+  // 26-61239 の別紙(番号を 61238 と読み違え。中身は 61239 のコピーにもう入っている)
+  { id: '10sXfEzLZlh9kQz9XSpRjm-yo_TEkuflH', name: '要確認_指図書_表紙も対比表もなし_26-61238-0_261218_132140_p24.pdf' },
+  // 岩谷産業 豊田支店のマーク刷込要領書(依頼No. なし)
+  { id: '1vYJtUerhLLbTTEGuz4mGsK2Gx8-2YRnA', name: '要確認_刷込_番号なし_261218_091215_p1.pdf' },
+  // 26-80022-0(1) が2回届いた分
+  { id: '1L2-Tjb61kMmkdbrhTfv1NyflCdIFbWYk', name: '要確認_指図書_同じ名前_26-80022-0(1)_261217_151043_p6.pdf' },
+  // サンセキ 20Ｋ のマーク刷込要領書(11/25)
+  { id: '1ieSffC__1ttqTts8PIjpDb9R2NvTkfep', name: '要確認_刷込_番号なし_261125_170937_p2.pdf' }
 ];
 function trashDups_(props) {
   TRASH_DUPS.forEach(function (x) {
