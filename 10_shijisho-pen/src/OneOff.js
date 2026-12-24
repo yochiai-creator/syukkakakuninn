@@ -231,7 +231,7 @@ function runPendingFixes_() {
  * 3分ずつ fillCopyInfo_ を回す。残りが無くなったら印を付けて、次からは何もしない。
  * 振り分けが動いているとき(ロックが取れないとき)は次の回へ。
  */
-var GROUP_BACKFILL_DONE = 'GROUP_BACKFILL_DONE_1224b';
+var GROUP_BACKFILL_DONE = 'GROUP_BACKFILL_DONE_1224c';
 function backfillGroups_(props) {
   if (props.getProperty(GROUP_BACKFILL_DONE)) return;
   var hour = Number(Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Tokyo', 'H'));

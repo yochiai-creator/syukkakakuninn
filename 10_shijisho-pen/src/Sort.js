@@ -936,8 +936,8 @@ function extractOrderInfo_(text) {
  * 「グループNO: 850」(表紙)・「グループNo 850」(対比表)の番号。
  * OCR は「グループ」をよく崩す(「伊儿-NO:」「7°NO: 127」)。次の3通りで探し、いちばん多く出た番号にする。
  *   1. 「グル?プ NO: 850」
- *   2. 崩れた見出し + 「NO:」+ 数字(容器No・整理No・依頼No・ONO は除く。数字の後ろは空白か終わり)
- *   3. 対比表の見出し行「… グループNo」の次の行「2026/12/29 支給品 127」(日付の後ろの数字)
+ *   2. 崩れた見出し + 「NO:」+ 数字(容器No・整理No・依頼No・ONO は除く。間に改行があってもよい。数字の後ろは空白か終わり)
+ *   3. 対比表の見出し行「… グループNo」(崩れていてもよい)の次の行「2026/12/29 支給品 127」(日付の後ろの数字)
  * 0 はグループ無し(その他の容器など)。
  */
 function extractGroupNo_(t) {
@@ -950,12 +950,13 @@ function extractGroupNo_(t) {
   }
   var hit, re1 = /グル.?プ\s*N\s*[oO0]\.?[\s:：]*(\d{1,4})(?![\d\/.])/g;
   while ((hit = re1.exec(t))) add(hit[1]);
-  var re2 = /(\S{0,6}?)N\s*[oO0][ \t]*[:：][ \t]*(\d{1,4})(?=\s|$)/g;
+  var re2 = /(\S{0,6}?)N\s*[oO0][ \t]*[:：]\s*(\d{1,4})(?=\s|$)/g;   // 「NO:」と数字が行で分かれることもある(「一 NO:\n\n857」)
   while ((hit = re2.exec(t))) {
     if (/容器|整理|依|頼|賴|^O$|ONO|BCD/.test(hit[1])) continue;
     add(hit[2]);
   }
-  var re3 = /グル.?プ\s*N[oO0][^\n]*\n[\s\S]{0,10}?\d{4}\/\d{1,2}\/\d{1,2}[^\d\n]*(\d{1,4})(?=\s|$)/g;
+  // 対比表の見出しは崩れていてもよい(「发儿- No\n\n2026/12/28 自社製 858」)。見出し行が「No」で終わり、次の行が日付で始まるもの
+  var re3 = /N[oO0][ \t]*\n\s*\d{4}\/\d{1,2}\/\d{1,2}[^\d\n]*(\d{1,4})(?=\s|$)/g;
   while ((hit = re3.exec(t))) add(hit[1]);
   if (!first) return '';
   var best = first;
@@ -1842,8 +1843,8 @@ function fillCopyInfo_() {
       // グループNO は 12/24 から読んでいる。それより前のコピーは、ここで読み足す
       var needQty = !info[INFO_QTY] && !info._読めず;
       // アプリでチェックするサイズだけ(紙でチェックするサイズはまとめて開かない)。
-      // 読めなかった印は _グループ読めず:2(12/24 の読み方の手直しより前の :1 は読み直す)
-      var needGrp = !paperSize_(kg) && !info[INFO_GROUP] && info._グループ読めず !== '2';
+      // 読めなかった印は _グループ読めず:3(読み方を直す前の :1 :2 は読み直す)
+      var needGrp = !paperSize_(kg) && !info[INFO_GROUP] && info._グループ読めず !== '3';
       if (!needQty && !needGrp) return;
 
       if (Date.now() - sortStarted_ > SORT_TIME_BUDGET_MS) { left++; return; }
@@ -1852,7 +1853,7 @@ function fillCopyInfo_() {
       INFO_KEYS.forEach(function (k) { if (got[k] && !info[k]) info[k] = got[k]; });
       // 読めなかったものは印を付けて、毎回読み直さないようにする
       if (needQty && !info[INFO_QTY]) info._読めず = '1';
-      if (needGrp && !info[INFO_GROUP]) info._グループ読めず = '2';
+      if (needGrp && !info[INFO_GROUP]) info._グループ読めず = '3';
       if (info[INFO_GROUP]) delete info._グループ読めず;
       Drive.Files.update({ description: writeInfo_(info) }, f.id, null, { supportsAllDrives: true });
       filled.push(index[kg].path + '/' + f.name + (info[INFO_QTY] ? '  ' + info[INFO_QTY] + '本' : '  (数量読めず)') +
