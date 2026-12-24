@@ -166,7 +166,10 @@ var FIX_INFO = [
     info: { '容器No': 'HEP94374~HEP94444' } },
   // 1本(HEP85235)なのに容器No. を HEP85235~HEP85236 と読んでいた(12/21)
   { id: '1Wy-U9JElM0fInR4hP5PhWSv5p4RnZtOf', name: '26.12.23_26-30894-0(7)_トーエル 厚木.pdf',
-    info: { '容器No': 'HEP85235~HEP85235' } }
+    info: { '容器No': 'HEP85235~HEP85235' } },
+  // 3本(HEP85601~HEP85603)なのに HEP85601~HEP85602 と読んでいた。原本の写真で確かめた(12/24)
+  { id: '1YC_eLeA_NeY7IhDMC1ojkkCsQ2AVHs1G', name: '26.12.25_26-30818-0(19)_佐藤鉄工産業 月見.pdf',
+    info: { '容器No': 'HEP85601~HEP85603' } }
 ];
 function fixInfo_(props) {
   var out = [];
