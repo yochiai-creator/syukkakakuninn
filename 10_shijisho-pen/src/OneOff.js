@@ -220,9 +220,33 @@ function runPendingFixes_() {
   try { unmarkFalseSaved_(props); } catch (eU) { console.warn('途中保存の目印を外せなかった: ' + eU); }
   try { blockPrefixes_(props); } catch (e) { console.warn('古い版の印を足せなかった: ' + e); }
   trashDups_(props);
+  try { backfillGroups_(props); } catch (eG) { console.warn('グループNO の読み足しに失敗: ' + eG); }
   FIX_70435.forEach(function (x) {
     if (!props.getProperty('FIX_DONE_' + x.copy)) fixOnLoad_(x.copy);
   });
+}
+
+/**
+ * グループNO の読み足し(12/24)。振り分けの残り時間だけでは進みが遅いので、15分ごとの回でも
+ * 3分ずつ fillCopyInfo_ を回す。残りが無くなったら印を付けて、次からは何もしない。
+ * 振り分けが動いているとき(ロックが取れないとき)は次の回へ。
+ */
+var GROUP_BACKFILL_DONE = 'GROUP_BACKFILL_DONE_1224b';
+function backfillGroups_(props) {
+  if (props.getProperty(GROUP_BACKFILL_DONE)) return;
+  var hour = Number(Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Tokyo', 'H'));
+  if (hour < 5 || hour >= 23) return;
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) return;
+  try {
+    sortStarted_ = Date.now() - SORT_TIME_BUDGET_MS + 3 * 60 * 1000;   // 使えるのは3分
+    var r = fillCopyInfo_();
+    console.log('グループNO を読み足した: ' + JSON.stringify(r));
+    if (!r.残り) props.setProperty(GROUP_BACKFILL_DONE, new Date().toISOString());
+  } finally {
+    sortStarted_ = 0;
+    lock.releaseLock();
+  }
 }
 
 /**

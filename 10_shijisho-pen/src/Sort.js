@@ -934,17 +934,29 @@ function extractOrderInfo_(text) {
 
 /**
  * 「グループNO: 850」(表紙)・「グループNo 850」(対比表)の番号。
- * OCR で「ー」が「一」「-」になったり抜けたりするので1文字は何でもよい。
- * 何か所かで読めたら多い方。日付(2026/12/25)の頭は取らない。
+ * OCR は「グループ」をよく崩す(「伊儿-NO:」「7°NO: 127」)。次の3通りで探し、いちばん多く出た番号にする。
+ *   1. 「グル?プ NO: 850」
+ *   2. 崩れた見出し + 「NO:」+ 数字(容器No・整理No・依頼No・ONO は除く。数字の後ろは空白か終わり)
+ *   3. 対比表の見出し行「… グループNo」の次の行「2026/12/29 支給品 127」(日付の後ろの数字)
+ * 0 はグループ無し(その他の容器など)。
  */
 function extractGroupNo_(t) {
-  var re = /グル.?プ\s*N\s*[oO0]\.?[\s:：]*(\d{1,4})(?![\d\/.])/g, hit, count = {}, first = '';
-  while ((hit = re.exec(t))) {
-    var g = String(Number(hit[1]));
-    if (g === '0') continue;           // その他の容器などは 0(グループ無し)
+  var count = {}, first = '';
+  function add(v) {
+    var g = String(Number(v));
+    if (g === '0' || g === 'NaN') return;
     if (!first) first = g;
     count[g] = (count[g] || 0) + 1;
   }
+  var hit, re1 = /グル.?プ\s*N\s*[oO0]\.?[\s:：]*(\d{1,4})(?![\d\/.])/g;
+  while ((hit = re1.exec(t))) add(hit[1]);
+  var re2 = /(\S{0,6}?)N\s*[oO0][ \t]*[:：][ \t]*(\d{1,4})(?=\s|$)/g;
+  while ((hit = re2.exec(t))) {
+    if (/容器|整理|依|頼|賴|^O$|ONO|BCD/.test(hit[1])) continue;
+    add(hit[2]);
+  }
+  var re3 = /グル.?プ\s*N[oO0][^\n]*\n[\s\S]{0,10}?\d{4}\/\d{1,2}\/\d{1,2}[^\d\n]*(\d{1,4})(?=\s|$)/g;
+  while ((hit = re3.exec(t))) add(hit[1]);
   if (!first) return '';
   var best = first;
   Object.keys(count).forEach(function (g) { if (count[g] > count[best]) best = g; });
@@ -1829,7 +1841,9 @@ function fillCopyInfo_() {
       var info = readInfo_(f.description);
       // グループNO は 12/24 から読んでいる。それより前のコピーは、ここで読み足す
       var needQty = !info[INFO_QTY] && !info._読めず;
-      var needGrp = !info[INFO_GROUP] && !info._グループ読めず;
+      // アプリでチェックするサイズだけ(紙でチェックするサイズはまとめて開かない)。
+      // 読めなかった印は _グループ読めず:2(12/24 の読み方の手直しより前の :1 は読み直す)
+      var needGrp = !paperSize_(kg) && !info[INFO_GROUP] && info._グループ読めず !== '2';
       if (!needQty && !needGrp) return;
 
       if (Date.now() - sortStarted_ > SORT_TIME_BUDGET_MS) { left++; return; }
@@ -1838,7 +1852,8 @@ function fillCopyInfo_() {
       INFO_KEYS.forEach(function (k) { if (got[k] && !info[k]) info[k] = got[k]; });
       // 読めなかったものは印を付けて、毎回読み直さないようにする
       if (needQty && !info[INFO_QTY]) info._読めず = '1';
-      if (needGrp && !info[INFO_GROUP]) info._グループ読めず = '1';
+      if (needGrp && !info[INFO_GROUP]) info._グループ読めず = '2';
+      if (info[INFO_GROUP]) delete info._グループ読めず;
       Drive.Files.update({ description: writeInfo_(info) }, f.id, null, { supportsAllDrives: true });
       filled.push(index[kg].path + '/' + f.name + (info[INFO_QTY] ? '  ' + info[INFO_QTY] + '本' : '  (数量読めず)') +
                   (info[INFO_GROUP] ? '  G' + info[INFO_GROUP] : '  (グループ読めず)'));
