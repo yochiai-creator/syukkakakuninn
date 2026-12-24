@@ -1082,8 +1082,8 @@ function renderDay(data, day){
   });
   var groups=splitGroups(sorted), shown={};
   sorted.forEach(function(f){
-    var g=groups[orderBase(parseSortName(f.name))];
-    if(g && !shown[g.base]){ shown[g.base]=true; box.appendChild(groupRow(g)); }
+    var g=groups[groupKeyOf(f)];
+    if(g && !shown[g.key]){ shown[g.key]=true; box.appendChild(groupRow(g)); }
     box.appendChild(dayFileRow(f));
   });
 }
@@ -1317,25 +1317,60 @@ function orderPart(p){
   var m=String(p && p.no || "").match(/\((\d+)\)$/);
   return m ? Number(m[1]) : 0;
 }
-function partLabel(m){ return "(" + (m.part || 1) + ")"; }
+function partLabel(m){ return m.tag || ("(" + (m.part || 1) + ")"); }
 
-/* 日にちのファイルから、2枚以上ある依頼をまとめる: base → {base, files, qty} */
+/* 26-61236-0 → 61236(グループで違う依頼No. が混ざるときの見出し) */
+function shortNo(base){
+  return String(base).replace(/^\d{2}-/, "").replace(/-0$/, "");
+}
+
+/* まとめる鍵。グループNO が読めていれば「グループNO + 出荷先」(依頼No. をまたいでまとめる。12/24 頼まれて)、
+   読めていなければ今までどおり依頼No. */
+function groupKeyOf(f){
+  var p=parseSortName(f.name), b=orderBase(p);
+  if(!b) return "";
+  return f.group ? "G" + f.group + "|" + p.to : "O" + b;
+}
+
+/* 1つのまとまりの中の並び: 依頼No. → (n) */
+function cmpMember(x, y){
+  var px=parseSortName(x.name), py=parseSortName(y.name), bx=orderBase(px), by=orderBase(py);
+  if(bx!==by) return bx<by ? -1 : 1;
+  return orderPart(px)-orderPart(py);
+}
+
+/* 依頼No. ごとに (n) を並べた見出し。1つの依頼No. だけなら (1)(2)… */
+function partsText(files){
+  var bases=[], parts={};
+  files.forEach(function(f){
+    var p=parseSortName(f.name), b=orderBase(p);
+    if(!parts[b]){ parts[b]=[]; bases.push(b); }
+    parts[b].push("(" + (orderPart(p)||1) + ")");
+  });
+  if(bases.length===1) return parts[bases[0]].join("");
+  return bases.map(function(b){ return shortNo(b) + parts[b].join(""); }).join(" ");
+}
+
+/* 日にちのファイルから、2枚以上あるまとまりを作る: key → {key, base, label, files, qty} */
 function splitGroups(files){
   var by={};
   files.forEach(function(f){
-    var p=parseSortName(f.name), b=orderBase(p);
-    if(!b) return;
-    (by[b] = by[b] || {base:b, files:[]}).files.push(f);
+    var k=groupKeyOf(f);
+    if(!k) return;
+    (by[k] = by[k] || {key:k, files:[]}).files.push(f);
   });
   var out={};
-  Object.keys(by).forEach(function(b){
-    var g=by[b];
+  Object.keys(by).forEach(function(k){
+    var g=by[k];
     if(g.files.length<2) return;
-    g.files.sort(function(x,y){ return orderPart(parseSortName(x.name))-orderPart(parseSortName(y.name)); });
+    g.files.sort(cmpMember);
+    g.base=orderBase(parseSortName(g.files[0].name));
+    g.group=g.files[0].group || "";
+    g.label=g.group ? "グループ " + g.group : g.base;
     var q=0, all=true;
     g.files.forEach(function(f){ var n=Number(f.qty); if(n) q+=n; else all=false; });
     g.qty = all ? q : 0;
-    out[b]=g;
+    out[k]=g;
   });
   return out;
 }
@@ -1343,13 +1378,12 @@ function splitGroups(files){
 function groupRow(g){
   var d=document.createElement("div");
   d.className="row tr grpOpen";
-  var no=document.createElement("span"); no.className="no"; no.textContent=g.base;
+  var no=document.createElement("span"); no.className="no"; no.textContent=g.label;
   var to=document.createElement("span"); to.className="to";
-  var parts=g.files.map(function(f){ return "(" + (orderPart(parseSortName(f.name))||1) + ")"; }).join("");
-  to.textContent="まとめて開く " + parts;
+  to.textContent="まとめて開く " + partsText(g.files);
   var mt=document.createElement("span"); mt.className="meta";
   mt.textContent=g.files.length + "枚" + (g.qty ? " · 合計 " + g.qty + "本" : "");
-  var odd=g.files.filter(qtyOdd).map(function(f){ return "(" + (orderPart(parseSortName(f.name))||1) + ")"; });
+  var odd=g.files.filter(qtyOdd).map(function(f){ return partsText([f]); });
   if(odd.length){
     var w=document.createElement("b"); w.className="odd";
     w.textContent=" ⚠" + odd.join("") + "の本数を確かめて";
@@ -1429,6 +1463,9 @@ function doOpenGroup(files){
     return Promise.all(list.map(function(res, i){ return prepMember(res, files[i]); }));
   }).then(function(members){
     if(!members) return;
+    // 違う依頼No. が混ざるとき(グループでまとめたとき)は、(n) の前に依頼No. を付けて見分ける
+    var mixed=members.some(function(m){ return m.no.replace(/\(\d+\)$/, "")!==members[0].no.replace(/\(\d+\)$/, ""); });
+    members.forEach(function(m){ m.tag = mixed ? shortNo(m.no.replace(/\(\d+\)$/, "")) + "(" + m.part + ")" : ""; });
     // 1つにつなぐ。表紙→対比表→別紙の順。書き込みのページ番号も通し番号に直す
     var D=PDFLib.PDFDocument, all={}, order=[];
     var secs=members.map(pageSections);
@@ -1456,7 +1493,8 @@ function doOpenGroup(files){
       });
     }).then(function(bytes){
       grpPages=order;
-      curFile={id:members[0].id, name:members[0].no.replace(/\(\d+\)$/, "") + " " + members.map(partLabel).join("")};
+      curFile={id:members[0].id, name: mixed ? "グループ " + (files[0].group || "") + " " + members.map(partLabel).join(" ")
+                                         : members[0].no.replace(/\(\d+\)$/, "") + " " + members.map(partLabel).join("")};
       grp=members;
       grpFiles=files;
       carryPending=false;

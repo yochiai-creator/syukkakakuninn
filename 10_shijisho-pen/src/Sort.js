@@ -795,7 +795,8 @@ function copyName_(prefix, to) {
 var INFO_CODE = '得意先コード', INFO_QTY = '数量', INFO_RANGE = '容器No',
     INFO_TIME = '時間指定', INFO_ITEM = '品名', INFO_SIZE = '容器サイズ',
     INFO_DEST = '出荷先の読み',     // OCR で読んだ出荷先(似たコードの見分けに使う)
-    INFO_HAND = '手書きの出荷日';    // 自動仕分けが AI で読んだ、手書きで書き直された出荷日(「12/23(印字 12/15)」)
+    INFO_HAND = '手書きの出荷日',    // 自動仕分けが AI で読んだ、手書きで書き直された出荷日(「12/23(印字 12/15)」)
+    INFO_GROUP = 'グループNO';      // 指図書の「グループNO」(置場のロット)。アプリの「まとめて開く」に使う(12/24)
 // 訂正版のとき: 前の版のファイル ID・出荷日・状態(未/途中保存/完了)、
 // アプリで前の版のページをつないだら 結合:済
 var INFO_PREV = '前の版', INFO_PREV_DATE = '前の版の出荷日', INFO_PREV_STATE = '前の版の状態',
@@ -808,7 +809,7 @@ var INFO_TOUCHUP = 'タッチアップ', INFO_NEJI = 'ネジ山修正', INFO_PNU
     INFO_DONE_AT = 'チェック完了日時';
 var INFO_WORK_NUM_KEYS = [INFO_TOUCHUP, INFO_NEJI, INFO_PNURI, INFO_OFFLINE];
 var INFO_WORK_KEYS = INFO_WORK_NUM_KEYS.concat([INFO_EXTRA, INFO_EXTRA_QTY, INFO_DONE_AT]);
-var INFO_KEYS = [INFO_CODE, INFO_QTY, INFO_RANGE, INFO_TIME, INFO_ITEM, INFO_SIZE, INFO_DEST, INFO_HAND,
+var INFO_KEYS = [INFO_CODE, INFO_QTY, INFO_RANGE, INFO_TIME, INFO_ITEM, INFO_SIZE, INFO_DEST, INFO_HAND, INFO_GROUP,
                  INFO_PREV, INFO_PREV_DATE, INFO_PREV_STATE, INFO_MERGED].concat(INFO_WORK_KEYS);
 
 function readInfo_(desc) {
@@ -912,6 +913,9 @@ function extractOrderInfo_(text) {
     if (n) info[INFO_QTY] = String(n);
   }
 
+  var grp = extractGroupNo_(t);
+  if (grp) info[INFO_GROUP] = grp;
+
   m = t.match(/時間指定[ \t:：]*([^\r\n]{1,20})/);
   if (m && /\d/.test(m[1])) info[INFO_TIME] = m[1].replace(/\s+/g, '').trim();
 
@@ -925,6 +929,26 @@ function extractOrderInfo_(text) {
   }
 
   return info;
+}
+
+
+/**
+ * 「グループNO: 850」(表紙)・「グループNo 850」(対比表)の番号。
+ * OCR で「ー」が「一」「-」になったり抜けたりするので1文字は何でもよい。
+ * 何か所かで読めたら多い方。日付(2026/12/25)の頭は取らない。
+ */
+function extractGroupNo_(t) {
+  var re = /グル.?プ\s*N\s*[oO0]\.?[\s:：]*(\d{1,4})(?![\d\/.])/g, hit, count = {}, first = '';
+  while ((hit = re.exec(t))) {
+    var g = String(Number(hit[1]));
+    if (g === '0') continue;           // その他の容器などは 0(グループ無し)
+    if (!first) first = g;
+    count[g] = (count[g] || 0) + 1;
+  }
+  if (!first) return '';
+  var best = first;
+  Object.keys(count).forEach(function (g) { if (count[g] > count[best]) best = g; });
+  return best;
 }
 
 
@@ -1803,16 +1827,21 @@ function fillCopyInfo_() {
       var m = f.name.match(/^(\d{2}\.\d{2}\.\d{2})_[^_]+_/);
       if (!m || shipDateNum_(m[1]) < today) return;
       var info = readInfo_(f.description);
-      if (info[INFO_QTY] || info._読めず) return;
+      // グループNO は 12/24 から読んでいる。それより前のコピーは、ここで読み足す
+      var needQty = !info[INFO_QTY] && !info._読めず;
+      var needGrp = !info[INFO_GROUP] && !info._グループ読めず;
+      if (!needQty && !needGrp) return;
 
       if (Date.now() - sortStarted_ > SORT_TIME_BUDGET_MS) { left++; return; }
 
       var got = extractOrderInfo_(readPdfText_(DriveApp.getFileById(f.id)));
       INFO_KEYS.forEach(function (k) { if (got[k] && !info[k]) info[k] = got[k]; });
-      // 数量が読めなかったものは印を付けて、毎回読み直さないようにする
-      var desc = writeInfo_(info) + (info[INFO_QTY] ? '' : '\n_読めず:1');
-      Drive.Files.update({ description: desc }, f.id, null, { supportsAllDrives: true });
-      filled.push(index[kg].path + '/' + f.name + (info[INFO_QTY] ? '  ' + info[INFO_QTY] + '本' : '  (数量読めず)'));
+      // 読めなかったものは印を付けて、毎回読み直さないようにする
+      if (needQty && !info[INFO_QTY]) info._読めず = '1';
+      if (needGrp && !info[INFO_GROUP]) info._グループ読めず = '1';
+      Drive.Files.update({ description: writeInfo_(info) }, f.id, null, { supportsAllDrives: true });
+      filled.push(index[kg].path + '/' + f.name + (info[INFO_QTY] ? '  ' + info[INFO_QTY] + '本' : '  (数量読めず)') +
+                  (info[INFO_GROUP] ? '  G' + info[INFO_GROUP] : '  (グループ読めず)'));
     });
   });
 
