@@ -65,7 +65,9 @@ var TRASH_DUPS = [
   // 26-80022-0(1) が2回届いた分
   { id: '1L2-Tjb61kMmkdbrhTfv1NyflCdIFbWYk', name: '要確認_指図書_同じ名前_26-80022-0(1)_261217_151043_p6.pdf' },
   // サンセキ 20Ｋ のマーク刷込要領書(11/25)
-  { id: '1ieSffC__1ttqTts8PIjpDb9R2NvTkfep', name: '要確認_刷込_番号なし_261125_170937_p2.pdf' }
+  { id: '1ieSffC__1ttqTts8PIjpDb9R2NvTkfep', name: '要確認_刷込_番号なし_261125_170937_p2.pdf' },
+  // 12/25 に取消になったのに、取消の印が読めず残っていたもの(12/29 頼まれて。正しいのは (5)〜(10))
+  { id: '1pkoP0d4elVKkFM-WM8pBxV49CfvlNfn0', name: '27.01.05_26-61255-0(2)_熊本クミアイ 城南.pdf' }
 ];
 function trashDups_(props) {
   TRASH_DUPS.forEach(function (x) {
@@ -87,7 +89,8 @@ function trashDups_(props) {
  * (3) のコピーは手で作ったので、この元から「(2)」のコピーを作らないよう、振り分けの「古い版の印」に足す。
  */
 // 26.12.16_26-70496-0 は、26-70495-0(2) の対比表を自動仕分けが「70496」と読み違えて別の指図書にしたもの(12/14)
-var BLOCK_PREFIXES = ['26.12.11_26-50631-0(2)_', '26.12.16_26-70496-0_'];
+var BLOCK_PREFIXES = ['26.12.11_26-50631-0(2)_', '26.12.16_26-70496-0_',
+  '27.01.05_26-61255-0(2)_'];   // 12/25 に取消(元の指図書に【取消】が付いていない)
 function blockPrefixes_(props) {
   var list = supersededPrefixes_(), add = BLOCK_PREFIXES.filter(function (p) { return list.indexOf(p) < 0; });
   if (!add.length) return;
@@ -161,6 +164,9 @@ function restoreWorkLists_(props) {
 
 /** 読み違えた数量・読めなかった容器No. を直す(26-70495-0(3) 72本を12本、(4) 容器No. なし。12/14) */
 var FIX_INFO = [
+  // 1本だけの指図書で容器No. が読めていなかったもの(12/29)
+  { id: '1HY2Vo2ga1q2Akcp20ut6pNQ5_szpR0bi', name: '27.01.05_26-61255-0(7)_熊本クミアイ 城南.pdf', info: { '容器No': 'HEP86446~HEP86446' } },
+  { id: '1pqzURyT9biUGS4ZDRqG0C0IPKRqHianI', name: '27.01.05_26-61255-0(8)_熊本クミアイ 城南.pdf', info: { '容器No': 'HEP86421~HEP86421' } },
   { id: '1Fl1Umxbo8FsB6P3mi3KDJPZCY5vDhxZf', name: '26.12.16_26-70495-0(3)_(株)TOKAI.pdf', info: { '数量': '72' } },
   { id: '1FarBbBg835Ot-EuP6vCzWlYoyynRUyqh', name: '26.12.16_26-70495-0(4)_(株)TOKAI 中遠支店.pdf',
     info: { '容器No': 'HEP94374~HEP94444' } },

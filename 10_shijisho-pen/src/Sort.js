@@ -898,10 +898,18 @@ function extractOrderInfo_(text) {
       var codes = t.slice(hit.index, hit.index + 80).match(/[A-Z]{1,4}\d{3,7}/g) || [];
       if (codes.length < 2) continue;
       var a = codes[0].match(/^([A-Z]+)(\d+)$/), b = codes[1].match(/^([A-Z]+)(\d+)$/);
-      if (a && b && a[1] === b[1] && a[2].length === b[2].length && Number(b[2]) > Number(a[2])) {
+      if (a && b && a[1] === b[1] && a[2].length === b[2].length &&
+          (Number(b[2]) > Number(a[2]) || (b[2] === a[2] && Number(info[INFO_QTY] || 1) === 1))) {
         info[INFO_RANGE] = codes[0] + '~' + codes[1];
       }
     }
+  }
+
+  // 1本だけの指図書(表紙が「HEP86446 ~ HEP86446」)で片方しか読めなかったとき。
+  // 数量が 1 で、文書に出てくる容器No. がどれも同じなら、その1本に決める(26-61255-0(7) など 12/25)
+  if (!info[INFO_RANGE] && Number(info[INFO_QTY]) === 1) {
+    var all = t.match(/[A-Z]{3}\d{5}(?!\d)/g) || [];
+    if (all.length && all.every(function (c) { return c === all[0]; })) info[INFO_RANGE] = all[0] + '~' + all[0];
   }
 
   reconcileQty_(t, info);
