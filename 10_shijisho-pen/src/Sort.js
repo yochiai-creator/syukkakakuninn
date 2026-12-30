@@ -1954,7 +1954,7 @@ function moveOverdueCopies_() {
 
     // 紙でチェックしているサイズ(20Ｋ など)は、出荷日を過ぎたら超過へ移さずに消す。
     // アプリで書き込んだもの(途中保存)は消さずに超過へ。
-    if (paperSize_(kg) && !isSaved_(f)) {
+    if ((paperSize_(kg) || paperLarge_(kg, readInfo_(f.description)[INFO_ITEM])) && !isSaved_(f)) {
       Drive.Files.update({ trashed: true }, f.id, null, { supportsAllDrives: true });
       trashed.push(pl.path + '/' + f.name);
       return;
@@ -1975,6 +1975,14 @@ function paperSize_(kg) {
   var n = Number(kg);
   if (!n) return false;
   return SORT_APP_KG.indexOf(n) < 0;
+}
+// 大型の容器(470Lit・800Lit・930Lit など)も紙でチェックしている(12/30)。サイズは「その他」になるので、品名の容量で見分ける。
+// 品名から容量が読めないものは、これまでどおり消さずに超過へ移す。
+var PAPER_LARGE_LITER = 400;
+function paperLarge_(kg, item) {
+  if (kg !== 'other' && kg !== '') return false;
+  var m = toHalfAlnum_(String(item || '')).match(/(?:^|[^\d.])(\d{3,4})\s*L(?:it|\b)/i);
+  return !!m && Number(m[1]) >= PAPER_LARGE_LITER;
 }
 /** 説明に残したサイズ。'50' → 50、'バルク' → BULK_KG、その他・無しは '' */
 function sizeOfInfo_(info) {
