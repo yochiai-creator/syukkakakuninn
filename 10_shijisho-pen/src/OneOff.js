@@ -82,7 +82,25 @@ var TRASH_DUPS = [
   { id: '1PtjZpKW6OQOR0EDyH6mzftru3UVOu1by', name: '26.12.28_26-61198-0(16)_岩谷 宮崎.pdf' },
   { id: '1Grj3Y8d83l7IcxAGxUBx-CxGLOmW2B0Z', name: '26.12.28_26-61198-0(17)_岩谷 宮崎.pdf' },
   { id: '1-Z21-Wt3w5B6SpCvgik0L5U8dLHd5oFX', name: '26.12.28_26-61198-0(18)_岩谷 宮崎.pdf' },
-  { id: '1vE1OeerqqbWHxn4VDK8KGdfRnqAXyIFG', name: '26.12.28_26-61198-0(19)_岩谷 宮崎.pdf' }
+  { id: '1vE1OeerqqbWHxn4VDK8KGdfRnqAXyIFG', name: '26.12.28_26-61198-0(19)_岩谷 宮崎.pdf' },
+  // 出し直しの新しい版でもう一度完了し、前の版のページも新しい方につないであるもの(12/30 頼まれて)。30758-0(1) は (12) で見直し済み。
+  // 70461-0(1) と 70532-0(1) の 12/18 の版は、作業量やチェックがそちらにしか無いので残す
+  { id: '1AnxpmS67aN1HDBSnL2N22zuxKHbhD91E', name: '26.12.04_26-61125-0(1)_フォーネストガス.pdf' },
+  { id: '1fRvgLvP6gbciMq8mxwV3Nu8-BWD7kXpE', name: '26.12.09_26-10899-0(1)_北日本物産富山充填所.pdf' },
+  { id: '14ZPbtW-UiF9pZwCpF6WZzCiMOPlG3cON', name: '26.12.09_26-10899-0(2)_北日本物産富山充填所.pdf' },
+  { id: '1JgkDOKhZkd6UOwwP8poiIWZntnVgw7xp', name: '26.12.09_26-30758-0(1)_シナネン 三和.pdf' },
+  { id: '1nk19F35ZJYlVfNr_JcRSNXLCW12kajkG', name: '26.12.11_26-60067-0(1)_マルヰ産業 西原マル.pdf' },
+  { id: '1jmyxG7G-dyX-KUbYnAEjeoGZuxyKOR33', name: '26.12.11_26-60067-0(2)_マルヰ産業 西原マル.pdf' },
+  { id: '1Se6XCZZUW3tqu1TPCQUsJ7NCK_Lvgcpr', name: '26.12.11_26-60069-0(1)_(株)りゅうせき北部物流.pdf' },
+  { id: '1zT3T2qfysFLxenPhw74LAyIvRz7Uh1Ow', name: '26.12.11_26-60979-0(1)_(株)白石 南部営業所.pdf' },
+  { id: '19qCzBq2UwLwICgaiHoOq8gFa_CFfJbVi', name: '26.12.15_26-70497-0(4)_TOKAI 浜北.pdf' },
+  { id: '1BE3RCr4r0V3xfBZC93OJRUhPuG8Di6Ow', name: '26.12.16_26-61148-0(1)_アストモス都城.pdf' },
+  { id: '1D5n-onSwxXTvUZbjiV3D-SIwxA6b52J_', name: '26.12.16_26-61148-0(2)_アストモス都城.pdf' },
+  { id: '1UTEvcZEMbnB3LdWNIzh7HdLI88mEHSAv', name: '26.12.16_26-61148-0(3)_アストモス都城.pdf' },
+  { id: '1LcWqin1-fkO4JKUfp1SVT8is9lxE6vNr', name: '26.12.16_26-70495-0(2)_TOKAI 中遠.pdf' },
+  { id: '18rZ_sOBDs-XuPbKPAjDACHCVI1pzHTQt', name: '26.12.16_26-70495-0(3)_TOKAI 中遠.pdf' },
+  { id: '1LjBYJKbSrDBf2h6rOqGXncmx9PqV-Z4p', name: '26.12.16_26-70495-0(4)_TOKAI 中遠.pdf' },
+  { id: '18S8zYEHT47nZDggwX0dGUEk5NTieIP55', name: '26.12.16_26-70495-0(5)_TOKAI 中遠.pdf' }
 ];
 function trashDups_(props) {
   TRASH_DUPS.forEach(function (x) {
