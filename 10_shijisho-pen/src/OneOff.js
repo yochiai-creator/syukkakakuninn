@@ -73,7 +73,16 @@ var TRASH_DUPS = [
   { id: '1v1jYp7-VQwQU1gOSvlc987NNzFC0ggYi', name: '26.12.28_26-61198-0(5)_岩谷 宮崎.pdf' },
   { id: '1msc9Jz3yZdOgZzOJzKVYcRNgxM6_bXLd', name: '26.12.28_26-61198-0(15)_岩谷 宮崎.pdf' },
   { id: '1SLVU-tz59H6jjcBnR3F-bFt8NMIoDY9p', name: '26.12.28_26-61201-0(25)_ホームエネルギー都城_2.pdf' },
-  { id: '106oUQMkjYFeCd99duUM_SBhX4XReks0p', name: '26.12.29_26-61257-0(4)_エルピーガス下関_2.pdf' }
+  { id: '106oUQMkjYFeCd99duUM_SBhX4XReks0p', name: '26.12.29_26-61257-0(4)_エルピーガス下関_2.pdf' },
+  // 12/25 の昼に完了したあと取消・出し直しになり、新しい版(22)〜(33)でもう一度完了したもの(12/30 頼まれて)
+  { id: '1SLhnEnfygMwJlOQwySasni9W8s7T1M5q', name: '26.12.28_26-61198-0(10)_岩谷 宮崎.pdf' },
+  { id: '1_20vBIR4Ps7lboYi4cBp99-aRve-gLnL', name: '26.12.28_26-61198-0(12)_岩谷 宮崎.pdf' },
+  { id: '1WimVCFgn6SsLkOMw7oglHl-2m4bZpHcM', name: '26.12.28_26-61198-0(13)_岩谷 宮崎.pdf' },
+  { id: '1Z-jSkPIaITh_ITHtk7SSyK0Wt8D2c5E1', name: '26.12.28_26-61198-0(14)_岩谷 宮崎.pdf' },
+  { id: '1PtjZpKW6OQOR0EDyH6mzftru3UVOu1by', name: '26.12.28_26-61198-0(16)_岩谷 宮崎.pdf' },
+  { id: '1Grj3Y8d83l7IcxAGxUBx-CxGLOmW2B0Z', name: '26.12.28_26-61198-0(17)_岩谷 宮崎.pdf' },
+  { id: '1-Z21-Wt3w5B6SpCvgik0L5U8dLHd5oFX', name: '26.12.28_26-61198-0(18)_岩谷 宮崎.pdf' },
+  { id: '1vE1OeerqqbWHxn4VDK8KGdfRnqAXyIFG', name: '26.12.28_26-61198-0(19)_岩谷 宮崎.pdf' }
 ];
 function trashDups_(props) {
   TRASH_DUPS.forEach(function (x) {
