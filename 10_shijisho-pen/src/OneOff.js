@@ -118,6 +118,34 @@ function trashDups_(props) {
 }
 
 /**
+ * 別の版でチェックが済んでいて、出荷日超過に残っていたコピーをチェック完了にする(12/30 頼まれて)。
+ * 26-61190-0(28) は (24)(3本)から廃却の HEP86041 を抜いて12/29 に出し直された2本。2本とも (24) でチェック済み。
+ * 紙にチェックの印は足さず、どこでチェックしたかを説明欄の「_メモ」に残す。
+ * 名前・置き場所が違うもの、書き込みのあるもの、もう完了しているものには触らない。
+ */
+var COMPLETE_CHECKED = [
+  { id: '1ZWtQpHsPFsZm5LntfTZFSvlPnwFC0b7l', name: '26.12.29_26-61190-0(28)_HE南九州 熊本.pdf',
+    memo: '26-61190-0(24) でチェック済み(12/25)' }
+];
+function completeChecked_(props) {
+  COMPLETE_CHECKED.forEach(function (x) {
+    var key = 'COMPLETE_DONE_' + x.id;
+    if (props.getProperty(key)) return;
+    var meta = Drive.Files.get(x.id, { supportsAllDrives: true, fields: 'id,name,parents,description,properties,trashed' });
+    if (meta.trashed || meta.name !== x.name || isSaved_(meta) ||
+        (meta.parents || []).indexOf(overdueFolderId_()) < 0 || doneAlready_(meta)) {
+      console.warn('チェック完了にするのを見送り: ' + meta.name);
+      props.setProperty(key, 'skip');
+      return;
+    }
+    meta.description = withWork_(meta.description, {}) + '\n_メモ:' + x.memo;
+    var done = saveDone_(x.id, meta, DriveApp.getFileById(x.id).getBlob());
+    props.setProperty(key, new Date().toISOString());
+    console.log('チェック完了へ: ' + done.folder + '/' + done.name + (done.trashFailed ? '(元が残った)' : ''));
+  });
+}
+
+/**
  * 12/10 9:30 の FAX で 26-50631-0(3) が「(2)」の名前で保存された(中身は(3) HEP95101~95180)。
  * (3) のコピーは手で作ったので、この元から「(2)」のコピーを作らないよう、振り分けの「古い版の印」に足す。
  */
@@ -469,6 +497,7 @@ function runPendingFixes_() {
   try { unmarkFalseSaved_(props); } catch (eU) { console.warn('途中保存の目印を外せなかった: ' + eU); }
   try { blockPrefixes_(props); } catch (e) { console.warn('古い版の印を足せなかった: ' + e); }
   trashDups_(props);
+  try { completeChecked_(props); } catch (eC) { console.warn('チェック済みのコピーを完了にできなかった: ' + eC); }
   try { backfillGroups_(props); } catch (eG) { console.warn('グループNO の読み足しに失敗: ' + eG); }
   FIX_70435.forEach(function (x) {
     if (!props.getProperty('FIX_DONE_' + x.copy)) fixOnLoad_(x.copy);
