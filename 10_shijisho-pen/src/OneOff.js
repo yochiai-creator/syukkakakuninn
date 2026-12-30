@@ -67,7 +67,13 @@ var TRASH_DUPS = [
   // サンセキ 20Ｋ のマーク刷込要領書(11/25)
   { id: '1ieSffC__1ttqTts8PIjpDb9R2NvTkfep', name: '要確認_刷込_番号なし_261125_170937_p2.pdf' },
   // 12/25 に取消になったのに、取消の印が読めず残っていたもの(12/29 頼まれて。正しいのは (5)〜(10))
-  { id: '1pkoP0d4elVKkFM-WM8pBxV49CfvlNfn0', name: '27.01.05_26-61255-0(2)_熊本クミアイ 城南.pdf' }
+  { id: '1pkoP0d4elVKkFM-WM8pBxV49CfvlNfn0', name: '27.01.05_26-61255-0(2)_熊本クミアイ 城南.pdf' },
+  // チェック完了が二重になっていたもの(12/30 頼まれて)。取消になった古い版の3枚と、続けて2回完了した2つ目(写真のない方)
+  { id: '1_VLzKRXg-KnxNVCzSDlgRRn7qsWZlluK', name: '26.12.28_26-61201-0_ホームエネルギー都城.pdf' },
+  { id: '1v1jYp7-VQwQU1gOSvlc987NNzFC0ggYi', name: '26.12.28_26-61198-0(5)_岩谷 宮崎.pdf' },
+  { id: '1msc9Jz3yZdOgZzOJzKVYcRNgxM6_bXLd', name: '26.12.28_26-61198-0(15)_岩谷 宮崎.pdf' },
+  { id: '1SLVU-tz59H6jjcBnR3F-bFt8NMIoDY9p', name: '26.12.28_26-61201-0(25)_ホームエネルギー都城_2.pdf' },
+  { id: '106oUQMkjYFeCd99duUM_SBhX4XReks0p', name: '26.12.29_26-61257-0(4)_エルピーガス下関_2.pdf' }
 ];
 function trashDups_(props) {
   TRASH_DUPS.forEach(function (x) {
