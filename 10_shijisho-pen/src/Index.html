@@ -270,6 +270,29 @@
   #photoBig{position:fixed; inset:0; z-index:45; background:rgba(0,0,0,.85); display:flex; align-items:center; justify-content:center;}
   #photoBig[hidden]{display:none;}
   #photoBig img{max-width:96vw; max-height:92vh; object-fit:contain;}
+  /* 完了をメール(表紙と写真) */
+  #mail{position:fixed; inset:0; z-index:40; background:var(--panel); display:flex; flex-direction:column;
+        padding-top:env(safe-area-inset-top); touch-action:pan-y;}
+  #mail[hidden]{display:none;}
+  #mailTop{display:flex; align-items:center; gap:10px; padding:10px 16px; border-bottom:1px solid var(--line);}
+  #mailTop h2{margin:0; font-size:17px; font-weight:600; flex:1 1 auto;}
+  #mailNote{padding:10px 16px; font-size:14px; line-height:1.6; color:#4a4d54; border-bottom:1px solid var(--line); white-space:pre-line;}
+  #mailNote:empty{display:none;}
+  #mailNote.warn{background:#fdebc8; color:#8a4b00; font-weight:600;}
+  #mailBody{flex:1 1 auto; overflow-y:auto; -webkit-overflow-scrolling:touch; touch-action:pan-y;}
+  #mailBody .mrow{display:grid; grid-template-columns:30px 122px 1fr 84px; gap:8px; align-items:center;
+                  padding:11px 16px; border-bottom:1px solid #e2dfd8; line-height:1.45; cursor:pointer;}
+  #mailBody .mrow input{width:22px; height:22px; accent-color:var(--accent);}
+  #mailBody .mrow small{display:block; font-size:12px; color:#5c5f66;}
+  #mailBody .mrow .ph{text-align:right; font-size:13px;}
+  #mailBody .mrow .ph.none{color:#8a8d94;}
+  #mailBody .mrow .ph.bad{color:#b3261e; font-weight:600;}
+  #mailPages{display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:12px; padding:16px;}
+  #mailPages canvas{display:block; width:100%; background:#fff; border:1px solid var(--line); cursor:zoom-in;}
+  #mailPages h3{grid-column:1/-1; margin:6px 0 0; font-size:14px; font-weight:600;}
+  #mailBot{display:flex; gap:8px; align-items:center; justify-content:flex-end; padding:12px 16px; border-top:1px solid var(--line);
+           padding-bottom:max(12px, env(safe-area-inset-bottom));}
+  #mailBot span{margin-right:auto; font-size:13px; color:#5c5f66;}
   /* 開いたままの古い画面のお知らせ */
   #verBar{position:fixed; top:0; left:0; right:0; z-index:60; background:#b3261e; color:#fff; text-align:center;
           padding:8px 12px; font-size:14px; display:flex; align-items:center; justify-content:center; gap:12px; flex-wrap:wrap;}
@@ -331,6 +354,7 @@
   <div id="files"><p class="msg">読み込み中…</p></div>
   <div id="drawerBot">
     <button id="goUp" disabled>&lsaquo; ひとつ上へ</button>
+    <button id="mailOpen">完了をメール</button>
     <button id="sendDiag" class="diag">書きにくいときの記録を送る</button>
   </div>
 </aside>
@@ -396,6 +420,13 @@
       <button id="workOk" class="solid">次へ</button>
     </div>
   </div>
+</div>
+
+<div id="mail" hidden>
+  <div id="mailTop"><button id="mailBack">&lsaquo; 戻る</button><h2 id="mailTitle"></h2><button id="mailClose">閉じる</button></div>
+  <div id="mailNote"></div>
+  <div id="mailBody"></div>
+  <div id="mailBot"><span id="mailSum"></span><button id="mailGo" class="solid" hidden></button></div>
 </div>
 
 <div id="toast"></div>
@@ -1901,7 +1932,7 @@ function checkVer(res, auto){
   if(res.url) verUrl=res.url;
   $("#verBar").hidden=false;
   if(!verUrl) pollVer();
-  else if(auto && !curFile && !dirty) goNew();     // 指図書を開く途中(loadPdf の返事)では勝手に変えない
+  else if(auto && !curFile && !dirty && $("#mail").hidden) goNew();     // 指図書を開く途中(loadPdf の返事)では勝手に変えない
 }
 var verAsking=false;
 function pollVer(){
@@ -3067,6 +3098,275 @@ function buildPdfFrom(bytes, mk, photoList, coverText){
     return chain
       .then(function(){ return appendPhotos(out, photoList); })
       .then(function(){ return out.save(); });
+  });
+}
+
+/* ---------- 完了をメール(表紙と写真) ----------
+   チェック完了した指図書から表紙(1ページ目)と写真のページだけを抜き出し、1つの PDF にまとめて送ってもらう。
+   PDF はこの画面で作り、サーバー(Mail.js)がフォルダに置く。実際に送るのは別のプログラム(11_shijisho-mail)。 */
+/*MAILCORE*/
+var MAIL_SPLIT=10*1024*1024;   // これを超えそうなら2通以上に分ける
+
+/* ページの中の、余白5%で真ん中に置いた画像 = appendPhotos が足した写真。
+   指図書のページ・書き込み・作業量の札は紙いっぱい(余白なし)か左上なので当てはまらない。
+   「前の版…参考」の札が重なった前の版の写真も、写真を置いた命令は残っているので見つかる */
+function isPhotoPage(doc, page){
+  var L=PDFLib, c=page.node.Contents();
+  if(!c) return false;
+  var list = c instanceof L.PDFArray ? c.asArray().map(function(r){ return doc.context.lookup(r); }) : [c];
+  var sz=page.getSize(), g=Math.min(sz.width, sz.height)*0.05;
+  var n="(-?[\\d.]+(?:e-?\\d+)?)";
+  return list.some(function(s){
+    var raw = s instanceof L.PDFRawStream ? s.contents : s.getUnencodedContents();
+    if(raw.length>20000) return false;      // 写真を置く命令はごく短い
+    var b = s instanceof L.PDFRawStream ? L.decodePDFRawStream(s).decode() : raw, t="";
+    for(var i=0;i<b.length;i++) t+=String.fromCharCode(b[i]);
+    var re=new RegExp("q 1 0 0 1 "+n+" "+n+" cm 1 0 0 1 0 0 cm "+n+" 0 0 "+n+" 0 0 cm 1 0 0 1 0 0 cm /Image-\\d+ Do","g"), m;
+    t=t.replace(/\s+/g," ");
+    while((m=re.exec(t))){
+      var x=+m[1], y=+m[2], w=+m[3], h=+m[4];
+      if(Math.abs(x-(sz.width-w)/2)<1 && Math.abs(y-(sz.height-h)/2)<1 &&
+         (Math.abs(w-(sz.width-g*2))<1 || Math.abs(h-(sz.height-g*2))<1)) return true;
+    }
+    return false;
+  });
+}
+
+/* 1件ぶん: 表紙と写真だけの小さな PDF。{bytes, photos} */
+function coverAndPhotos(bytes){
+  var D=PDFLib.PDFDocument;
+  return Promise.all([D.load(bytes), D.create()]).then(function(r){
+    var src=r[0], out=r[1], want=[0];
+    src.getPages().forEach(function(p, i){ if(i && isPhotoPage(src, p)) want.push(i); });
+    return out.copyPages(src, want).then(function(pages){
+      pages.forEach(function(p){ out.addPage(p); });
+      return out.save();
+    }).then(function(b){ return {bytes:b, photos:want.length-1}; });
+  });
+}
+
+/* 順番を変えずに、limit を超えないところで区切る */
+function splitBySize(list, limit){
+  var out=[], cur=[], sum=0;
+  list.forEach(function(x){
+    if(cur.length && sum+x.bytes.length>limit){ out.push(cur); cur=[]; sum=0; }
+    cur.push(x); sum+=x.bytes.length;
+  });
+  if(cur.length) out.push(cur);
+  return out;
+}
+
+function joinPdfs(list){
+  var D=PDFLib.PDFDocument;
+  return D.create().then(function(out){
+    var chain=Promise.resolve();
+    list.forEach(function(x){
+      chain=chain.then(function(){ return D.load(x.bytes); })
+        .then(function(src){ return out.copyPages(src, src.getPageIndices()); })
+        .then(function(ps){ ps.forEach(function(p){ out.addPage(p); }); });
+    });
+    return chain.then(function(){ return out.save(); });
+  });
+}
+/*/MAILCORE*/
+
+var mailSeq=0, mailDay="", mailFiles=[], mailInfo=null, mailParts=null, mailReq="", mailBusy=false;
+
+function srv(name){
+  var args=Array.prototype.slice.call(arguments, 1);
+  return new Promise(function(ok, ng){
+    var r=google.script.run.withSuccessHandler(ok).withFailureHandler(ng);
+    r[name].apply(r, args);
+  });
+}
+function mailNote(text, warn){ var n=$("#mailNote"); n.textContent=text||""; n.classList.toggle("warn", !!warn); }
+function mailGoBtn(text, on, fn){ var b=$("#mailGo"); b.hidden=!text; b.textContent=text||""; b.disabled=!on; b.onclick=fn||null; }
+function mailMsg(text){ var p=document.createElement("p"); p.className="msg"; p.textContent=text; $("#mailBody").textContent=""; $("#mailBody").appendChild(p); }
+function mailFail(seq){ return function(err){ if(seq!==mailSeq) return; console.error(err); mailMsg("読み込めませんでした。 "+(err && err.message || err)); }; }
+
+/* 送った記録の一言 */
+function mailSentText(s){
+  if(!s) return "";
+  var t=s.mode==="LIVE" ? "" : "(試し)";
+  if(s.state==="sent") return "送信済み"+t+" "+shortTime(s.at)+"・"+s.n+"件";
+  if(s.state==="error") return "送れませんでした"+t+" "+shortTime(s.at)+" "+s.error;
+  return "送信待ち"+t+"(数分で送られます)";
+}
+function mailToText(){
+  var u=mailInfo;
+  return !u || !u.ready ? "メールを送る準備がまだできていません。中身を見ることはできます。" : "宛先: "+u.to;
+}
+
+function closeMail(){ mailSeq++; mailFiles=[]; mailParts=null; $("#mail").hidden=true; $("#mailBody").textContent=""; }
+$("#mailOpen").onclick=function(){ closeDrawer(); $("#mail").hidden=false; showMailDays(); };
+$("#mailClose").onclick=function(){ if(!mailBusy) closeMail(); };
+
+function showMailDays(){
+  var seq=++mailSeq;
+  mailParts=null; mailFiles=[];
+  $("#mailTitle").textContent="完了をメール(表紙と写真)";
+  $("#mailBack").hidden=true; $("#mailSum").textContent=""; mailGoBtn(""); mailNote("");
+  mailMsg("読み込み中…");
+  srv("mailDays").then(function(r){
+    if(seq!==mailSeq) return;
+    mailInfo=r.setup; mailNote(mailToText(), !r.setup.ready);
+    if(!r.days.length){ mailMsg("チェック完了した指図書がありません。"); return; }
+    var box=$("#mailBody"); box.textContent="";
+    r.days.forEach(function(d){
+      var p=parseSortName(d.key+"_x_x.pdf"), row=document.createElement("div");
+      row.className="row day"+(p.num===todayNum() ? " today" : "");
+      var b=document.createElement("b"); b.textContent=p.label+" 出荷"; row.appendChild(b);
+      var c=document.createElement("span"); c.className="cnt";
+      c.textContent="完了 "+d.n+" 件"+(d.sent ? " · "+mailSentText(d.sent) : "");
+      row.appendChild(c);
+      row.onclick=function(){ showMailDay(d.key); };
+      box.appendChild(row);
+    });
+  }).catch(mailFail(seq));
+}
+
+function showMailDay(day){
+  var seq=++mailSeq;
+  mailDay=day; mailFiles=[]; mailParts=null;
+  $("#mailTitle").textContent=dayText(day)+"出荷 の完了をメール";
+  $("#mailBack").hidden=false; $("#mailBack").onclick=function(){ if(!mailBusy) showMailDays(); };
+  $("#mailSum").textContent=""; mailGoBtn(""); mailNote("");
+  mailMsg("読み込み中…");
+  srv("mailList", day).then(function(r){
+    if(seq!==mailSeq) return;
+    mailInfo=r.setup;
+    mailNote([mailToText(), r.sent ? "この日は "+mailSentText(r.sent) : ""].filter(Boolean).join("\n"), !!r.sent || !r.setup.ready);
+    mailFiles=r.files;
+    if(!mailFiles.length){ mailMsg("この日のチェック完了はありません。"); return; }
+    drawMailList();
+    loadMailFiles(seq);
+  }).catch(mailFail(seq));
+}
+
+/* 3つずつ取って、表紙と写真だけにして覚える(元の PDF は持たない) */
+function loadMailFiles(seq){
+  var next=0;
+  function one(){
+    if(seq!==mailSeq || next>=mailFiles.length) return Promise.resolve();
+    var f=mailFiles[next++];
+    return srv("mailPdf", f.id).then(function(b64){
+      if(seq!==mailSeq) return null;
+      return coverAndPhotos(b64ToBytes(b64));
+    }).then(function(r){ if(r){ f.bytes=r.bytes; f.photos=r.photos; f.on=r.photos>0; } })
+      .catch(function(err){ console.error(err); f.bad=true; f.on=false; })
+      .then(function(){ if(seq!==mailSeq) return; f.done=true; paintMailRow(f); mailSumUp(); return one(); });
+  }
+  one(); one(); one();
+}
+
+function drawMailList(){
+  $("#mailTitle").textContent=dayText(mailDay)+"出荷 の完了をメール";
+  var box=$("#mailBody"); box.textContent="";
+  mailFiles.forEach(function(f){
+    var row=document.createElement("div"); row.className="mrow";
+    var ck=document.createElement("input"); ck.type="checkbox"; ck.setAttribute("aria-label", f.no);
+    var no=document.createElement("span"); no.textContent=f.no;
+    var to=document.createElement("span"); to.textContent=f.to;
+    var sm=document.createElement("small"); sm.textContent=[shortRange(f.range), f.qty ? f.qty+"本" : ""].filter(Boolean).join(" · "); to.appendChild(sm);
+    var ph=document.createElement("span");
+    [ck,no,to,ph].forEach(function(x){ row.appendChild(x); });
+    f.ck=ck; f.ph=ph;
+    row.onclick=function(e){ if(!f.bytes) return; if(e.target!==ck) ck.checked=!ck.checked; f.on=ck.checked; mailSumUp(); };
+    box.appendChild(row);
+    paintMailRow(f);
+  });
+  mailSumUp();
+}
+function paintMailRow(f){
+  f.ck.checked=!!f.on; f.ck.disabled=!f.bytes;
+  f.ph.className="ph"+(f.bad ? " bad" : f.done && !f.photos ? " none" : "");
+  f.ph.textContent = f.bad ? "開けません" : !f.done ? "確認中…" : f.photos ? "写真 "+f.photos+"枚" : "写真なし";
+}
+function mailSumUp(){
+  if(mailParts) return;
+  var on=mailFiles.filter(function(f){ return f.on; }), done=mailFiles.filter(function(f){ return f.done; }).length;
+  var ready=done===mailFiles.length;
+  $("#mailSum").textContent = !ready ? "写真を確認中 "+done+" / "+mailFiles.length
+    : on.length+" 件・写真 "+on.reduce(function(s,f){ return s+f.photos; }, 0)+" 枚";
+  mailGoBtn("PDFを確認", ready && on.length>0, makeMail);
+}
+
+function makeMail(){
+  var seq=++mailSeq, on=mailFiles.filter(function(f){ return f.on; });
+  mailGoBtn("PDFを作成中…", false);
+  var groups=splitBySize(on, MAIL_SPLIT), parts=[], chain=Promise.resolve();
+  groups.forEach(function(g){
+    chain=chain.then(function(){ return joinPdfs(g); }).then(function(b){ parts.push({bytes:b, n:g.length}); });
+  });
+  chain.then(function(){
+    if(seq!==mailSeq) return;
+    mailParts=parts;
+    mailReq=Date.now().toString(36)+Math.random().toString(36).slice(2,10);   // やり直しても同じ番号なので2通にならない
+    previewMail(seq, on);
+  }).catch(function(err){ if(seq!==mailSeq) return; console.error(err); toast("PDFを作れませんでした"); mailSumUp(); });
+}
+
+function previewMail(seq, on){
+  var mb=mailParts.reduce(function(s,p){ return s+p.bytes.length; }, 0)/1048576;
+  $("#mailTitle").textContent=dayText(mailDay)+"出荷 送る前の確認";
+  $("#mailBack").onclick=function(){ if(mailBusy) return; mailSeq++; mailParts=null; drawMailList(); };
+  $("#mailSum").textContent=on.length+" 件・"+mb.toFixed(1)+"MB"+(mailParts.length>1 ? "・"+mailParts.length+"通に分けます" : "");
+  var box=$("#mailBody"); box.textContent="";
+  var g=document.createElement("div"); g.id="mailPages"; box.appendChild(g);
+  mailGoBtn("送信", !!(mailInfo && mailInfo.ready), sendMail);
+  var chain=Promise.resolve();
+  mailParts.forEach(function(p, k){
+    chain=chain.then(function(){ return seq===mailSeq ? pdfjsLib.getDocument({data:p.bytes.slice()}).promise : null; }).then(function(doc){
+      if(!doc) return;
+      if(mailParts.length>1){ var h=document.createElement("h3"); h.textContent=(k+1)+"通目"; g.appendChild(h); }
+      var c2=Promise.resolve();
+      for(var i=1;i<=doc.numPages;i++) (function(i){
+        c2=c2.then(function(){ return seq===mailSeq ? doc.getPage(i) : null; }).then(function(pg){
+          if(!pg) return;
+          var cv=document.createElement("canvas"); g.appendChild(cv);
+          cv.onclick=function(){ bigMailPage(p, i); };
+          return drawPage(pg, cv, 420);
+        });
+      })(i);
+      return c2.then(function(){ doc.destroy(); });
+    });
+  });
+  chain.catch(function(err){ console.error(err); if(seq===mailSeq){ mailNote("PDFを表示できませんでした。送信はしないでください。", true); mailGoBtn("送信", false); } });
+}
+function drawPage(pg, cv, width){
+  var v=pg.getViewport({scale: width/pg.getViewport({scale:1}).width});
+  cv.width=Math.round(v.width); cv.height=Math.round(v.height);
+  return pg.render({canvasContext:cv.getContext("2d"), viewport:v}).promise;
+}
+function bigMailPage(p, i){
+  var cv=document.createElement("canvas");
+  pdfjsLib.getDocument({data:p.bytes.slice()}).promise.then(function(doc){
+    return doc.getPage(i).then(function(pg){ return drawPage(pg, cv, 1400); }).then(function(){ doc.destroy(); });
+  }).then(function(){ var b=$("#photoBig"); b.querySelector("img").src=cv.toDataURL("image/jpeg", .9); b.hidden=false; });
+}
+
+function sendMail(){
+  var parts=mailParts, day=mailDay, on=mailFiles.filter(function(f){ return f.on; });
+  if(mailBusy || !parts) return;
+  mailBusy=true;
+  var ids=[], chain=Promise.resolve();
+  parts.forEach(function(p, k){
+    chain=chain.then(function(){
+      mailGoBtn("送信中 "+(k+1)+" / "+parts.length, false);
+      return srv("mailPutPart", mailReq, k+1, bytesToB64(p.bytes));
+    }).then(function(id){ ids.push({fileId:id, n:p.n}); });
+  });
+  chain.then(function(){
+    return srv("mailSubmit", {reqId:mailReq, day:day, mode:mailInfo.mode, parts:ids,
+                              items:on.map(function(f){ return {id:f.id, photos:f.photos}; })});
+  }).then(function(){
+    mailBusy=false;
+    toast("受け付けました。数分で送られます");
+    showMailDays();
+  }).catch(function(err){
+    mailBusy=false; console.error(err);
+    mailNote("送信できませんでした。もう一度「送信」を押してください。 "+(err && err.message || err), true);
+    mailGoBtn("送信", true, sendMail);
   });
 }
 
